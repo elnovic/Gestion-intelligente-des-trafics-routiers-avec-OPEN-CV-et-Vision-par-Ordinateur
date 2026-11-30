@@ -65,7 +65,7 @@ mots de passe. Elle ne va **jamais** dans Git : sans elle, les plaques déjà ch
 ```powershell
 python -m vision export --model yolo26n.pt
 ```
-Ultralytics télécharge `yolo26n.pt`, puis le dossier `yolo26n_openvino_640\` est créé (un dossier par taille
+Ultralytics télécharge `yolo26n.pt`, puis le dossier `yolo26n_640_openvino_model\` est créé (un dossier par taille
 d'entrée : le modèle exporté a une taille fixe). Vérifié sur le PC cible le 30/11 : inférence sur `GPU.0`.
 
 **Vérification :** le dossier existe. Si l'export échoue, envoie le message complet.

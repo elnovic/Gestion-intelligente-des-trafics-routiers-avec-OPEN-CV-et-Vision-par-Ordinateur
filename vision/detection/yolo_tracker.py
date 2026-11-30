@@ -24,15 +24,19 @@ log = logging.getLogger(__name__)
 COCO_TO_CLASS = {2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 9: "traffic_light"}
 
 
+def openvino_dir(model_path, imgsz: int, int8: bool = False) -> Path:
+    p = Path(model_path)
+    return p.with_name(f"{p.stem}_{imgsz}{'_int8' if int8 else ''}_openvino_model")
+
+
 def export_openvino(model_path: str, imgsz: int = 640, half: bool = True, int8: bool = False,
                     target: Path | None = None) -> Path:
-    """Exporte un modèle .pt vers OpenVINO (``python -m vision export``) dans ``<nom>_openvino_<imgsz>``."""
+    """Exporte un modèle .pt vers OpenVINO (``python -m vision export``) dans ``<nom>_<imgsz>_openvino_model``."""
     import shutil
     from ultralytics import YOLO
     out = Path(YOLO(model_path).export(format="openvino", imgsz=imgsz, half=half, int8=int8,
                                        dynamic=False))
-    target = Path(target) if target else Path(model_path).with_name(
-        f"{Path(model_path).stem}_openvino_{imgsz}{'_int8' if int8 else ''}")
+    target = Path(target) if target else openvino_dir(model_path, imgsz, int8)
     if out.resolve() != target.resolve():
         if target.exists():
             shutil.rmtree(target)
@@ -54,8 +58,9 @@ class YoloTracker(DetectorTracker):
         self._YOLO = YOLO
         path = Path(cfg.model)
         if cfg.openvino and path.suffix == ".pt":
-            # un dossier par taille d'entrée : le modèle OpenVINO exporté a une taille fixe
-            ov_dir = path.with_name(f"{path.stem}_openvino_{cfg.imgsz}")
+            # un dossier par taille d'entrée (le modèle exporté a une taille fixe) ; Ultralytics
+            # ne reconnaît un modèle OpenVINO que si le dossier se termine par « _openvino_model »
+            ov_dir = openvino_dir(path, cfg.imgsz)
             if not ov_dir.exists():
                 log.info("export OpenVINO de %s en %d px (première utilisation)...", path, cfg.imgsz)
                 export_openvino(str(path), cfg.imgsz, target=ov_dir)
