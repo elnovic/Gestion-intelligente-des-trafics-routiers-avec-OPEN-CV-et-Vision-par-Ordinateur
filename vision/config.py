@@ -58,6 +58,10 @@ class DetectorCfg(_Strict):
     conf: float = 0.25
     iou: float = 0.5
     tracker: str = "bytetrack.yaml"
+    agnostic_nms: bool = Field(True, description="Filtre de doublons sans distinction de catégorie "
+                               "(un camion ne peut pas être à la fois « truck » et « car »)")
+    containment_thr: float = Field(0.8, ge=0, le=1, description="Supprime un véhicule dont le cadre est "
+                                   "contenu à ce taux dans un cadre plus grand (0 = désactivé)")
     detect_traffic_lights: bool = True
     # backend OpenCV
     min_area_px: int = 120

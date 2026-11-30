@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+
+import numpy as np
 from typing import List
 
 from ..config import DetectorCfg
@@ -22,6 +24,30 @@ from .base import DetectorTracker
 log = logging.getLogger(__name__)
 
 COCO_TO_CLASS = {2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 9: "traffic_light"}
+VEHICLE_IDS = {2, 3, 5, 7}
+
+
+def nested_keep(xyxy: np.ndarray, cls: np.ndarray, thr: float) -> np.ndarray:
+    """Indices à garder : un cadre de véhicule contenu à ``thr`` ou plus dans un cadre de véhicule
+    plus grand est supprimé (cabine et camion entier, partie d'un véhicule long coupé par le bord).
+    Les feux tricolores ne sont pas concernés."""
+    n = len(xyxy)
+    keep = np.ones(n, bool)
+    if thr <= 0 or n < 2:
+        return np.arange(n)
+    area = (xyxy[:, 2] - xyxy[:, 0]).clip(0) * (xyxy[:, 3] - xyxy[:, 1]).clip(0)
+    order = np.argsort(-area)
+    for a_i, i in enumerate(order):
+        if not keep[i] or int(cls[i]) not in VEHICLE_IDS:
+            continue
+        for j in order[a_i + 1:]:
+            if not keep[j] or int(cls[j]) not in VEHICLE_IDS or area[j] <= 0:
+                continue
+            w = min(xyxy[i, 2], xyxy[j, 2]) - max(xyxy[i, 0], xyxy[j, 0])
+            h = min(xyxy[i, 3], xyxy[j, 3]) - max(xyxy[i, 1], xyxy[j, 1])
+            if w > 0 and h > 0 and (w * h) / area[j] >= thr:
+                keep[j] = False
+    return np.nonzero(keep)[0]
 
 
 def openvino_dir(model_path, imgsz: int, int8: bool = False) -> Path:
@@ -68,9 +94,42 @@ class YoloTracker(DetectorTracker):
         self._path = path
         self.model = YOLO(str(path), task="detect")
         self.classes = [2, 3, 5, 7] + ([9] if cfg.detect_traffic_lights else [])
+        self._install_nested_filter()
         self.devices = self._device_chain(cfg)
         self.device = self.devices[0]
         self._announced = False
+
+    def _install_nested_filter(self) -> None:
+        """Filtre des cadres imbriqués AVANT le suivi : le doublon ne crée pas de seconde piste.
+
+        Ultralytics appelle ses rappels dans l'ordre d'ajout ; celui-ci, ajouté avant le premier
+        ``track()``, passe donc avant la mise à jour de ByteTrack. En cas d'incompatibilité de
+        version, le filtre est appliqué après le suivi (voir ``update``).
+        """
+        self._prefilter_ok = False
+        if self.cfg.containment_thr <= 0:
+            return
+        thr = self.cfg.containment_thr
+
+        def _cb(predictor):
+            try:
+                for i, r in enumerate(predictor.results):
+                    b = r.boxes
+                    if b is None or len(b) < 2:
+                        continue
+                    keep = nested_keep(b.xyxy.cpu().numpy(), b.cls.cpu().numpy(), thr)
+                    if len(keep) < len(b):
+                        predictor.results[i] = r[keep.tolist()]
+                self._prefilter_ok = True
+            except Exception as exc:            # ne jamais bloquer l'analyse
+                if not getattr(self, "_prefilter_warned", False):
+                    self._prefilter_warned = True
+                    log.warning("filtre des cadres imbriqués avant suivi indisponible (%s) : "
+                                "appliqué après le suivi", exc)
+        try:
+            self.model.add_callback("on_predict_postprocess_end", _cb)
+        except Exception as exc:
+            log.warning("rappel Ultralytics non installé (%s)", exc)
 
     @staticmethod
     def _device_chain(cfg: DetectorCfg) -> List[str]:
@@ -90,7 +149,7 @@ class YoloTracker(DetectorTracker):
     def _track(self, image):
         return self.model.track(image, persist=True, tracker=self.cfg.tracker, conf=self.cfg.conf,
                                 iou=self.cfg.iou, imgsz=self.cfg.imgsz, classes=self.classes,
-                                device=self.device, verbose=False)[0]
+                                agnostic_nms=self.cfg.agnostic_nms, device=self.device, verbose=False)[0]
 
     def update(self, frame: Frame):
         while True:
@@ -98,7 +157,10 @@ class YoloTracker(DetectorTracker):
                 res = self._track(frame.image)
                 if not self._announced:
                     self._announced = True
-                    log.warning("détection YOLO active : modèle %s, périphérique « %s »", self._path, self.device)
+                    log.warning("détection YOLO active : modèle %s, périphérique « %s », NMS sans catégorie %s, "
+                                "cadres imbriqués >= %.2f supprimés (%s)", self._path, self.device,
+                                "oui" if self.cfg.agnostic_nms else "non", self.cfg.containment_thr,
+                                "avant le suivi" if self._prefilter_ok else "après le suivi")
                 break
             except Exception as exc:   # repli automatique GPU -> CPU (D2)
                 idx = self.devices.index(self.device)
@@ -117,6 +179,10 @@ class YoloTracker(DetectorTracker):
         cls = b.cls.cpu().numpy().astype(int)
         conf = b.conf.cpu().numpy()
         ids = b.id.cpu().numpy().astype(int) if b.id is not None else [None] * len(cls)
+        if self.cfg.containment_thr > 0:     # filet de sécurité (et cas où le filtre avant suivi manque)
+            keep = nested_keep(xyxy, cls, self.cfg.containment_thr)
+            xyxy, cls, conf = xyxy[keep], cls[keep], conf[keep]
+            ids = [ids[i] for i in keep]
         for box, c, p, tid in zip(xyxy, cls, conf, ids):
             name = COCO_TO_CLASS.get(int(c))
             if name is None:
