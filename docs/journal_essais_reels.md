@@ -1,0 +1,27 @@
+# Journal des essais sur données réelles
+
+Chaque entrée : date, vidéo, ce qui a été mesuré, avec quel détecteur, et ce qu'on en conclut.
+Les vérifications faites avec le détecteur de secours OpenCV ne sont pas des résultats du
+système (le système cible utilise YOLO26) : elles sont notées pour la traçabilité.
+
+## 30/11/2026 — PC cible (i7-1355U, Iris Xe)
+- Installation : Python 3.12.10, 37 tests du code réussis, OpenVINO voit `CPU` et `GPU`.
+- YOLO26n exporté en OpenVINO (640 px) ; inférence sur `GPU.0` : image d'exemple `bus.jpg`
+  (4 personnes, 1 bus détectés), 38,0 ms d'inférence sur une seule image, première exécution.
+  Ce n'est pas une mesure de débit (voir `bench`).
+- FastALPR : modèles de détection et d'OCR européens téléchargés et chargés.
+
+## 30/11/2026 — Clip Pexels n° 16922592 (31 s, 2160×3840, 30 img/s, jour)
+- Caméra tenue à la main : dérive mesurée jusqu'à 255 px vertical / 65 px horizontal (en 4K)
+  par rapport à la première image. Après stabilisation : résiduel 2,2 px en moyenne,
+  11,5 px au maximum (image de 1080 px de large), 0 image non recalée.
+- Vérification de plomberie avec le détecteur de secours OpenCV (environnement de
+  développement, PAS YOLO26) : 8 alertes « contresens » et 7 passages « approche », tous
+  faux (tous les véhicules s'éloignent). Cause observée sur les images : deux véhicules qui
+  se suivent fusionnés en une seule boîte ; leur séparation fait sauter le bas de la boîte.
+- Correction : contresens jugé sur la tendance de la trajectoire (régression, ≥ 60 % de pas à
+  rebours, seuil ≥ 1,5 × hauteur de boîte) ; passage de ligne confirmé sur 2 images.
+  Après correction, toujours avec OpenCV : 2 contresens et 4 « approche », dus à des fusions
+  qui durent plusieurs images (limite du détecteur de secours, non corrigée volontairement
+  pour ne pas sur-ajuster sur ce clip).
+- À faire : même clip avec YOLO26 + comptage manuel (`tools/annotate_counts.py`).

@@ -109,3 +109,23 @@ def test_stopped_vehicle_and_congestion():
         evs += eng.evaluate(tracks, t)
     assert zm["L1"].occupancy > 0.35
     assert [e.type for e in evs].count("congestion") == 1
+
+
+def test_counter_ignores_isolated_backward_jump():
+    """Un saut d'une image du bas de la boîte (occultation) ne compte ni ne retourne le sens."""
+    cfg = CameraConfig.model_validate(camera_dict())
+    st, lc = TrackStore(), LineCounter(cfg.lines[0])
+    ys = [150, 165, 180, 230, 195, 210, 225, 240, 255]     # 230 : saut isolé sous la ligne (y=200)
+    for i, y in enumerate(ys):
+        lc.update(st.update([Detection((40, y - 30, 60, y), "car", 0.9, 1)], i * 0.1))
+    assert lc.totals[1]["car"] == 1 and sum(lc.totals[-1].values()) == 0
+
+
+def test_wrong_way_not_triggered_by_box_jumps():
+    """Véhicule dans le bon sens dont le bas de boîte saute en arrière deux fois : pas de contresens."""
+    _, eng, st, zm, _ = build()
+    path, y = [], 390.0
+    for i in range(30):
+        y -= 8
+        path.append(y + (70 if i in (10, 20) else 0))
+    assert not [e for e in drive(eng, st, zm, path) if e.type == "wrong_way"]

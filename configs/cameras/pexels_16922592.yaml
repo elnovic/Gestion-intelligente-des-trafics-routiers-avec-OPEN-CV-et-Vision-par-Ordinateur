@@ -1,0 +1,60 @@
+# Premier clip réel : Pexels n° 16922592 (licence Pexels), 31 s, 2160x3840 à 30 img/s, de jour.
+# Caméra tenue à la main : utiliser la version STABILISÉE (python -m vision stabilize).
+# Voies et ligne tracées sur l'image stabilisée réduite à 960 px de large (960x1707) :
+# à vérifier avec  python tools\draw_zones.py --config configs\cameras\pexels_16922592.yaml
+# Pas de calibration au sol : longueur des tirets inconnue (route mexicaine, lieu non identifié),
+# donc AUCUNE vitesse en km/h et pas de règle d'excès de vitesse sur ce clip.
+# speed_limit_kmh = 80 : valeur supposée, non vérifiée (sans effet tant qu'il n'y a pas de calibration).
+camera_id: pexels_16922592
+name: Pexels 16922592 — voie rapide urbaine sous viaduc (caméra tenue à la main, clip
+  stabilisé)
+source: {uri: data/clips/pexels_16922592/pexels_16922592_stab.mp4, kind: file, mode: fast,
+  target_fps: 7.5}
+analysis: {width: 960}
+detector: {backend: yolo, model: yolo26n.pt, openvino: true, device: xpu, imgsz: 640,
+  conf: 0.25}
+lanes:
+- id: L1
+  polygon:
+  - [0, 1480]
+  - [153, 1480]
+  - [421, 920]
+  - [387, 920]
+  flow:
+  - [102, 1430]
+  - [374, 970]
+  speed_limit_kmh: 80.0
+  stop_anomalous: true
+- id: L2
+  polygon:
+  - [153, 1480]
+  - [453, 1480]
+  - [476, 920]
+  - [421, 920]
+  flow:
+  - [316, 1430]
+  - [436, 970]
+  speed_limit_kmh: 80.0
+  stop_anomalous: true
+- id: L3
+  polygon:
+  - [453, 1480]
+  - [687, 1480]
+  - [529, 920]
+  - [476, 920]
+  flow:
+  - [564, 1430]
+  - [509, 970]
+  speed_limit_kmh: 80.0
+  stop_anomalous: true
+lines:
+- id: C1
+  points:
+  - [0, 1250]
+  - [700, 1250]
+  positive_label: approche
+  negative_label: eloignement
+no_stopping_zones: []
+traffic_lights: []
+evidence: {dir: data/evidence, pre_s: 5, post_s: 5}
+publish: {jsonl_dir: data/out}

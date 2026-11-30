@@ -5,6 +5,7 @@ Commandes :
   collect    enregistrer des clips réels d'un flux 511 (ffmpeg, sans réencodage)
   manifest   créer / vérifier le manifeste des clips réels (découpage par caméra)
   evaluate   mesurer les indicateurs sur les clips RÉELS annotés (reglage ou test)
+  stabilize  stabiliser une vidéo filmée par une caméra qui bouge (prétraitement)
   selftest   test du CODE sur une scène synthétique (jamais un résultat d'évaluation)
   bench      mesurer le débit (caméras simultanées, images/s) sur le PC cible
   web        lancer l'interface opérateur / administrateur
@@ -65,6 +66,21 @@ def cmd_collect(a):
             raise SystemExit("caméra introuvable ou sans flux vidéo sur ce portail")
     record_schedule(uri, a.camera_id, a.every, a.count, out_dir=a.out, duration_s=a.duration,
                     segment_s=a.segment, notes=a.notes)
+
+
+def cmd_stabilize(a):
+    from pathlib import Path
+    from .realdata.stabilize import residual_motion, stabilize
+    out = a.output or str(Path(a.input).with_name(Path(a.input).stem + "_stab.mp4"))
+    log = str(Path(out).with_suffix(".csv"))
+    r = stabilize(a.input, out, width=a.width, ref_time=a.ref_time, log_csv=log)
+    res = [x for _, x in residual_motion(out) if x is not None]
+    print(json.dumps(r, ensure_ascii=False))
+    if res:
+        import numpy as np
+        print(f"mouvement résiduel : moyenne {np.mean(res):.1f} px, max {np.max(res):.1f} px "
+              f"(image de {r['taille_sortie'][0]} px de large) ; journal : {log}")
+    print(f"vidéo stabilisée : {out}  -> à signaler dans la colonne notes du manifeste")
 
 
 def cmd_manifest(a):
@@ -207,6 +223,13 @@ def main(argv=None):
     s.add_argument("--out", default="data/clips")
     s.add_argument("--notes", default="")
     s.set_defaults(func=cmd_collect)
+
+    s = sub.add_parser("stabilize")
+    s.add_argument("--input", required=True)
+    s.add_argument("--output")
+    s.add_argument("--width", type=int, default=1080, help="largeur de la vidéo produite")
+    s.add_argument("--ref-time", type=float, default=0.0, help="instant de l'image de référence (s)")
+    s.set_defaults(func=cmd_stabilize)
 
     s = sub.add_parser("manifest")
     s.add_argument("action", choices=["init", "check"])
