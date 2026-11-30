@@ -1,0 +1,10 @@
+ultralytics>=8.4          # YOLO26 + suivi ByteTrack / BoT-SORT
+openvino>=2026.0          # accélération Intel (processeur et carte graphique Iris Xe)
+opencv-python>=4.10
+numpy>=1.26
+pyyaml>=6.0
+pydantic>=2.6
+cryptography>=42          # chiffrement des plaques (AES-GCM)
+fast-alpr[onnx]>=0.3      # lecture de plaques (détection + OCR)
+redis>=5.0                # bus d'événements (optionnel : sinon fichiers JSONL)
+pytest>=8.0

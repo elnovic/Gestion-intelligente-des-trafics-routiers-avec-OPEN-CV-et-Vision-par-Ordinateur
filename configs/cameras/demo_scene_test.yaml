@@ -1,0 +1,37 @@
+# Scène de test simulée (tools/make_test_scene.py), vue zénithale, 10 px = 1 m.
+# Backend opencv : tourne partout, sans modèle. Sur ton PC, mets backend: yolo pour comparer.
+# Coordonnées en pixels de l'image d'analyse (largeur analysis_width).
+id: demo-scene-test
+name: Carrefour simulé avec infractions
+source: data/test_scene.mp4
+target_fps: 12.5
+analysis_width: 960
+anchor: center
+playback: fast
+
+detector:
+  backend: opencv
+  opencv: {min_area: 500, max_area: 6000, close_kernel: 5}
+
+calibration:
+  image_points: [[0, 0], [960, 0], [960, 540], [0, 540]]
+  world_points: [[0, 0], [96, 0], [96, 54], [0, 54]]
+
+lines:
+  - {name: EB, p1: [400, 272], p2: [400, 318]}
+  - {name: WB, p1: [560, 222], p2: [560, 268]}
+  - {name: SB, p1: [432, 190], p2: [478, 190]}
+  - {name: NB, p1: [482, 350], p2: [528, 350], stop_line_for_light: feu_NS}
+
+zones:
+  - {name: EB, polygon: [[0, 272], [420, 272], [420, 318], [0, 318]], flow: [[0, 295], [420, 295]], speed_limit_kmh: 50}
+  - {name: WB, polygon: [[540, 222], [960, 222], [960, 268], [540, 268]], flow: [[960, 245], [540, 245]], speed_limit_kmh: 50}
+  - {name: SB, polygon: [[432, 0], [478, 0], [478, 210], [432, 210]], flow: [[455, 0], [455, 210]]}
+  - {name: NB, polygon: [[482, 330], [528, 330], [528, 540], [482, 540]], flow: [[505, 540], [505, 330]]}
+  - {name: accotement, polygon: [[0, 324], [390, 324], [390, 352], [0, 352]], kind: no_stopping}
+
+traffic_lights:
+  - {name: feu_NS, roi: [535, 335, 555, 355]}
+
+evidence: {enabled: true, pre_s: 3, post_s: 3, out_dir: outputs/evidence}
+plates: {enabled: false}
