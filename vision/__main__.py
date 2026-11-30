@@ -113,7 +113,8 @@ def cmd_manifest(a):
 
 def cmd_evaluate(a):
     from .realdata.evaluate_real import evaluate_manifest
-    evaluate_manifest(a.manifest, a.split, a.out, a.backend, a.clips.split(",") if a.clips else None)
+    evaluate_manifest(a.manifest, a.split, a.out, a.backend, a.clips.split(",") if a.clips else None,
+                      overrides=a.set, label=a.label)
 
 
 def cmd_bench(a):
@@ -243,6 +244,9 @@ def main(argv=None):
     s.add_argument("--out", default="resultats")
     s.add_argument("--backend", choices=["yolo", "opencv"])
     s.add_argument("--clips", help="limiter à certains clip_id (séparés par des virgules)")
+    s.add_argument("--set", action="append", default=[], metavar="CHEMIN=VALEUR",
+                   help="variante sans modifier la fiche, ex. --set source.target_fps=15 (répétable)")
+    s.add_argument("--label", default="", help="nom court de la variante (dans le nom du dossier)")
     s.set_defaults(func=cmd_evaluate)
 
     s = sub.add_parser("bench")
