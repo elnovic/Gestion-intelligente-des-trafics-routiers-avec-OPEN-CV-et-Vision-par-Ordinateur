@@ -25,3 +25,12 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
   qui durent plusieurs images (limite du détecteur de secours, non corrigée volontairement
   pour ne pas sur-ajuster sur ce clip).
 - À faire : même clip avec YOLO26 + comptage manuel (`tools/annotate_counts.py`).
+
+## 30/11/2026 — PC cible : stabilisation du clip Pexels n° 16922592
+- 930/930 images recalées, aucune reprise ; résiduel 1,7 px en moyenne, 7,7 px au maximum
+  (image de 1080 px de large) ; correction maximale 152,3 px. Ces valeurs diffèrent un peu de
+  celles de l'environnement de développement (2,2 / 11,5 / 176,9) : versions d'OpenCV
+  différentes. Les valeurs du PC cible font foi.
+- Premier lancement YOLO26 : échec, le dossier du modèle (`yolo26n_openvino_640`) n'était pas
+  reconnu par Ultralytics, qui exige le suffixe `_openvino_model`. Corrigé :
+  `yolo26n_640_openvino_model`.
