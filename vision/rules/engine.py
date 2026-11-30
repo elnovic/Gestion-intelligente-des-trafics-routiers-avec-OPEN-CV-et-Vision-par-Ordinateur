@@ -108,6 +108,13 @@ class RuleEngine:
         return None
 
     def _wrong_way(self, tr: Track, lane: Optional[LaneGeometry], t: float) -> Optional[Event]:
+        """Contresens jugé sur la TENDANCE de la trajectoire dans la voie, pas sur un saut isolé.
+
+        Conditions (toutes requises) : pente de la régression position/temps opposée au sens
+        normal ; recul net (premier -> dernier point) >= seuil ; au moins 60 % des déplacements
+        élémentaires à rebours ; durée >= min_duration_s. Sans calibration, le seuil en pixels
+        est au moins 1,5 fois la hauteur de la boîte (il suit la perspective).
+        """
         c = self.cfg.wrong_way
         if not c.enabled or lane is None:
             return None
@@ -115,20 +122,26 @@ class RuleEngine:
         if tr.rule_state.get("ww_lane") != lane.id or hist is None:
             hist = tr.rule_state["ww"] = deque(maxlen=300)
             tr.rule_state["ww_lane"] = lane.id
-        if tr.last.ground is not None and lane.flow_ground is not None:
+        metric = tr.last.ground is not None and lane.flow_ground is not None
+        if metric:
             proj, dmin = float(np.dot(tr.last.ground, lane.flow_ground)), c.min_distance_m
         else:
-            proj, dmin = float(np.dot(tr.last.img, lane.flow_img)), c.min_distance_px
+            proj = float(np.dot(tr.last.img, lane.flow_img))
+            x1, y1, x2, y2 = tr.last.box
+            dmin = max(c.min_distance_px, 1.5 * (y2 - y1))
         hist.append((t, proj))
-        if len(hist) < 3:
+        if len(hist) < 4 or hist[-1][0] - hist[0][0] < c.min_duration_s:
             return None
-        projs = [p for _, p in hist]
-        i_max = int(np.argmax(projs))
-        back = projs[i_max] - projs[-1]
-        dur = t - hist[i_max][0]
-        if back >= dmin and dur >= c.min_duration_s and self._fire(tr, EventType.WRONG_WAY):
-            return self._event(EventType.WRONG_WAY, t, "high", tr, zone=lane.id,
-                               distance=round(back, 1), unit="m" if tr.last.ground else "px")
+        ts = np.array([h[0] for h in hist])
+        ps = np.array([h[1] for h in hist])
+        tc = ts - ts.mean()
+        slope = float((tc * (ps - ps.mean())).sum() / max((tc * tc).sum(), 1e-9))
+        back = float(ps[0] - ps[-1])
+        steps = np.diff(ps)
+        frac_back = float((steps < 0).mean()) if len(steps) else 0.0
+        if slope < 0 and back >= dmin and frac_back >= 0.6 and self._fire(tr, EventType.WRONG_WAY):
+            return self._event(EventType.WRONG_WAY, t, "high", tr, zone=lane.id, distance=round(back, 1),
+                               unit="m" if metric else "px", share_backward=round(frac_back, 2))
         return None
 
     def _no_stopping(self, tr: Track, t: float) -> Optional[Event]:

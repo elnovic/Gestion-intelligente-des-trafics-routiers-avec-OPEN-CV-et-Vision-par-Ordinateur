@@ -65,10 +65,40 @@ mots de passe. Elle ne va **jamais** dans Git : sans elle, les plaques déjà ch
 ```powershell
 python -m vision export --model yolo26n.pt
 ```
-Ultralytics télécharge `yolo26n.pt`, puis crée le dossier `yolo26n_openvino_model\`.
+Ultralytics télécharge `yolo26n.pt`, puis le dossier `yolo26n_openvino_640\` est créé (un dossier par taille
+d'entrée : le modèle exporté a une taille fixe). Vérifié sur le PC cible le 30/11 : inférence sur `GPU.0`.
 
 **Vérification :** le dossier existe. Si l'export échoue, envoie le message complet.
 Cette étape n'a jamais pu être exécutée de mon côté : c'est elle qui valide l'intégration.
+
+## Étape 3 bis — Premier clip réel (Pexels n° 16922592)
+
+Voie rapide sous viaduc, 31 s, 4K vertical, **filmée à la main** : le cadrage dérive
+jusqu'à 255 px. Il faut d'abord la stabiliser (prétraitement à signaler dans le manifeste).
+
+```powershell
+mkdir data\clips\pexels_16922592 -Force
+Move-Item "$HOME\Downloads\16922592_2160_3840_30fps.mp4" data\clips\pexels_16922592\pexels_16922592.mp4
+python -m vision stabilize --input data\clips\pexels_16922592\pexels_16922592.mp4
+```
+**Vérification :** « mouvement résiduel : moyenne ≈ 2 px ». Mesuré le 30/11 sur ce clip :
+2,2 px en moyenne, 11,5 px au maximum (image de 1080 px de large), aucune image non recalée.
+
+Puis le moteur avec YOLO26, en affichant le résultat :
+```powershell
+python tools\draw_zones.py --config configs\cameras\pexels_16922592.yaml
+python -m vision run configs\cameras\pexels_16922592.yaml --single --show --annotate data\verif_pexels.mp4
+```
+`draw_zones` sert à vérifier (et corriger si besoin, puis `s`) les 3 voies et la ligne C1
+préparées dans la fiche. Pas de calibration sur ce clip (longueur des tirets inconnue) :
+pas de vitesse en km/h.
+
+**Vérification :** chaque véhicule garde le même numéro en traversant l'image, et aucun
+véhicule n'est compté « approche » (ils s'éloignent tous). Puis le comptage manuel de
+référence :
+```powershell
+python tools\annotate_counts.py --config configs\cameras\pexels_16922592.yaml --video data\clips\pexels_16922592\pexels_16922592_stab.mp4 --line C1 --annotateur Elnovic
+```
 
 ## Étape 4 — Trouver des caméras 511 et enregistrer des clips réels
 

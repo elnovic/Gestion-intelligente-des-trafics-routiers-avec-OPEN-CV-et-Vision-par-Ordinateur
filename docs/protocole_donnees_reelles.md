@@ -29,6 +29,12 @@ mémoire (méthodologie) et à respecter par toute l'équipe.
 - Fiche par clip (catalogue) : caméra, date, heure, durée, météo, caméra bougée (oui/non).
 - On analyse les flux, on ne les rediffuse pas ; les clips restent en local (`data/` hors Git).
 
+### Clips filmés par une caméra qui bouge
+`python -m vision stabilize` recale chaque image sur la première (ORB + homographie RANSAC).
+À utiliser quand le mouvement de la caméra dépasse quelques pixels ; noter dans la colonne
+`notes` du manifeste « stabilisé, résiduel moyen X px » et conserver le journal CSV produit.
+Toutes les annotations (zones, calibration, vérités terrain) se font alors sur la vidéo stabilisée.
+
 ## 3. Vérités terrain
 
 ### 3.1 Comptage (`tools/annotate_counts.py`)

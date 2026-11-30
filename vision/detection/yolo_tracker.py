@@ -24,13 +24,21 @@ log = logging.getLogger(__name__)
 COCO_TO_CLASS = {2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 9: "traffic_light"}
 
 
-def export_openvino(model_path: str, imgsz: int = 640, half: bool = True, int8: bool = False) -> Path:
-    """Exporte un modèle .pt vers OpenVINO (à faire une fois, ``python -m vision export``)."""
+def export_openvino(model_path: str, imgsz: int = 640, half: bool = True, int8: bool = False,
+                    target: Path | None = None) -> Path:
+    """Exporte un modèle .pt vers OpenVINO (``python -m vision export``) dans ``<nom>_openvino_<imgsz>``."""
+    import shutil
     from ultralytics import YOLO
     out = Path(YOLO(model_path).export(format="openvino", imgsz=imgsz, half=half, int8=int8,
                                        dynamic=False))
-    log.info("modèle OpenVINO exporté : %s", out)
-    return out
+    target = Path(target) if target else Path(model_path).with_name(
+        f"{Path(model_path).stem}_openvino_{imgsz}{'_int8' if int8 else ''}")
+    if out.resolve() != target.resolve():
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.move(str(out), str(target))
+    log.info("modèle OpenVINO exporté : %s", target)
+    return target
 
 
 class YoloTracker(DetectorTracker):
@@ -46,10 +54,11 @@ class YoloTracker(DetectorTracker):
         self._YOLO = YOLO
         path = Path(cfg.model)
         if cfg.openvino and path.suffix == ".pt":
-            ov_dir = path.with_name(f"{path.stem}_openvino_model")
+            # un dossier par taille d'entrée : le modèle OpenVINO exporté a une taille fixe
+            ov_dir = path.with_name(f"{path.stem}_openvino_{cfg.imgsz}")
             if not ov_dir.exists():
-                log.info("export OpenVINO de %s (première utilisation)...", path)
-                ov_dir = export_openvino(str(path), cfg.imgsz)
+                log.info("export OpenVINO de %s en %d px (première utilisation)...", path, cfg.imgsz)
+                export_openvino(str(path), cfg.imgsz, target=ov_dir)
             path = ov_dir
         self._path = path
         self.model = YOLO(str(path), task="detect")

@@ -6,7 +6,16 @@ from dataclasses import dataclass
 from typing import Deque, Dict, List, Optional
 
 from ..config import LineCfg
-from ..geometry.shapes import crossing_direction
+from ..geometry.shapes import side_of_line
+
+
+def _within_segment(a, b, p, margin: float = 0.05) -> bool:
+    """Le point se projette-t-il entre les extrémités de la ligne (avec une petite marge) ?"""
+    ax, ay = a
+    bx, by = b
+    vx, vy = bx - ax, by - ay
+    u = ((p[0] - ax) * vx + (p[1] - ay) * vy) / max(vx * vx + vy * vy, 1e-9)
+    return -margin <= u <= 1 + margin
 from ..tracking.track_store import Track
 
 
@@ -21,7 +30,8 @@ class Crossing:
 
 
 class LineCounter:
-    def __init__(self, cfg: LineCfg, flow_window_s: float = 300.0):
+    def __init__(self, cfg: LineCfg, flow_window_s: float = 300.0, confirm: int = 2):
+        self.confirm = confirm
         self.cfg = cfg
         self.id = cfg.id
         self.a, self.b = cfg.points
@@ -31,15 +41,35 @@ class LineCounter:
         self.crossings: List[Crossing] = []
 
     def update(self, tracks: List[Track]) -> List[Crossing]:
+        """Passage compté quand la piste est restée ``confirm`` points de l'autre côté de la ligne.
+
+        Le sens va du côté de départ au côté d'arrivée : un saut isolé du bas de la boîte
+        (occultation, deux véhicules fusionnés puis séparés) ne compte ni ne retourne le sens.
+        """
         new: List[Crossing] = []
         for tr in tracks:
-            if self.id in tr.crossed or tr.prev is None:
+            if self.id in tr.crossed:
                 continue
-            d = crossing_direction(self.a, self.b, tr.prev.img, tr.last.img)
-            if d is None:
+            st = tr.rule_state.setdefault(f"lc_{self.id}", {"side": None, "run": 0, "cand": None, "spanned": False})
+            p = tr.last.img
+            side = 1 if side_of_line(self.a, self.b, p) >= 0 else -1
+            if not _within_segment(self.a, self.b, p):
                 continue
+            if st["side"] is None:
+                st["side"] = side
+                continue
+            if side == st["side"]:
+                st["run"], st["cand"] = 0, None
+                continue
+            st["run"] += 1
+            if st["cand"] is None:
+                st["cand"] = (tr.last_t, tr.speed_kmh)
+            if st["run"] < self.confirm:
+                continue
+            d = side                         # +1 : arrivée du côté « + » (cf. crossing_direction)
             tr.crossed.add(self.id)
-            c = Crossing(self.id, tr.last_t, tr.id, d, tr.cls, tr.speed_kmh)
+            t0, v0 = st["cand"]
+            c = Crossing(self.id, t0, tr.id, d, tr.cls, v0 if v0 is not None else tr.speed_kmh)
             self.totals[d][tr.cls] += 1
             self.recent.append(c.t)
             self.crossings.append(c)
