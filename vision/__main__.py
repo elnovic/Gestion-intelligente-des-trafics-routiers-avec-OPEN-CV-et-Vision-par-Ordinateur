@@ -33,7 +33,7 @@ def cmd_run(a):
     if len(a.configs) == 1 or a.single:
         from .config import load_camera_config
         from .worker import CameraWorker
-        cfg = load_camera_config(a.configs[0])
+        cfg = load_camera_config(a.configs[0], a.set)
         if a.backend:
             cfg.detector.backend = a.backend
         CameraWorker(cfg, annotate_path=a.annotate, show=a.show).run(max_frames=a.max_frames)
@@ -204,6 +204,8 @@ def main(argv=None):
     s.add_argument("--max-frames", type=int)
     s.add_argument("--annotate", help="écrire une vidéo annotée (débogage)")
     s.add_argument("--show", action="store_true", help="afficher une fenêtre OpenCV")
+    s.add_argument("--set", action="append", default=[], metavar="CHEMIN=VALEUR",
+                   help="variante sans modifier la fiche (avec --single), ex. --set source.target_fps=15")
     s.set_defaults(func=cmd_run)
 
     s = sub.add_parser("selftest")

@@ -56,3 +56,20 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
 - Limite : 40 véhicules, un seul clip de réglage : chiffre très imprécis, non concluant
   vis-à-vis de l'objectif (≥ 0,95).
 - Variantes à tester (option --set) : ligne plus haute ; analyse à 15 img/s ; les deux.
+
+## 30/11/2026 — Variantes de réglage sur le clip Pexels n° 16922592 (même référence : 40 véhicules)
+| Variante | Comptés | Précision | Rappel |
+|---|---|---|---|
+| A : ligne y=1250, 7,5 img/s (référence) | 37 | 1,00 | 0,925 |
+| B : ligne y=1150, 7,5 img/s | 34 | 1,00 | 0,85 |
+| C : ligne y=1250, 15 img/s | 40 | 0,95 | 0,95 |
+| D : ligne y=1150, 15 img/s | 36 | 1,00 | 0,90 |
+- Hypothèse « ligne trop proche du bord d'entrée » réfutée : remonter la ligne dégrade le rappel
+  (véhicules plus petits et plus masqués plus loin dans l'image).
+- C : le total 40/40 cache 2 oublis et 2 comptages en trop qui se compensent. Conséquence de
+  méthode : le rapport affiche désormais oubliés / en trop, rappel et précision, et un objectif
+  de comptage n'est atteint que si rappel ET précision l'atteignent aussi.
+- À vérifier sur la vidéo : les 2 « en trop » de C sont-ils des doubles comptages, ou des
+  véhicules oubliés par le comptage manuel ?
+- La colonne « ips de traitement » de ces essais courts est faussée par le temps de chargement
+  du modèle ; le coût réel sera mesuré avec `bench`.

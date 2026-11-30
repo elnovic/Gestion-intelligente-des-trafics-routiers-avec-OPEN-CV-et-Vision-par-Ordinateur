@@ -204,8 +204,12 @@ def aggregate(results: List[dict]) -> dict:
                     gt += d["gt"]
                     err += abs(d["sys"] - d["gt"])
                 clips.append(r["clip_id"])
+        fn = sum(len(r["counting"]["missed_t"]) for r in results if "counting" in r and conds(r["condition"]))
+        fp = sum(len(r["counting"]["extra_t"]) for r in results if "counting" in r and conds(r["condition"]))
         agg[name] = {"value": round(1 - err / gt, 4) if gt else None, "gt_vehicles": gt, "abs_error": err,
-                     "clips": clips}
+                     "missed": fn, "extra": fp, "clips": clips,
+                     "recall": round(1 - fn / gt, 4) if gt else None,
+                     "precision": round((gt - fn) / (gt - fn + fp), 4) if gt and (gt - fn + fp) else None}
     errs = [e for r in results if "speed" in r for e in r["speed"]["_errors"]]
     agg["speed_mae"] = {"value": round(float(np.mean(errs)), 2) if errs else None, "n": len(errs),
                         "clips": [r["clip_id"] for r in results if "speed" in r]}
@@ -228,6 +232,10 @@ def aggregate(results: List[dict]) -> dict:
                   "note": "cadence la plus basse, 1 caméra à la fois ; pour 4 caméras utiliser `bench`"}
     for k, v in agg.items():
         v["met"] = _met(k, v["value"])
+    for k in ("count_day", "count_night"):      # des erreurs qui se compensent ne valident pas l'objectif
+        v = agg[k]
+        if v["met"] and (not _met(k, v["recall"]) or not _met(k, v["precision"])):
+            v["met"] = False
     # pas de conclusion sur des bases trop petites
     if agg["false_per_hour"]["hours"] < 1.0:
         agg["false_per_hour"]["met"] = None
@@ -287,8 +295,10 @@ def to_markdown(r: dict) -> str:
          "|---|---|---|---|---|"]
     a = r["aggregate"]
     bases = {
-        "count_day": lambda v: f"{v['gt_vehicles']} véhicules comptés à la main, {len(v['clips'])} clip(s)",
-        "count_night": lambda v: f"{v['gt_vehicles']} véhicules comptés à la main, {len(v['clips'])} clip(s)",
+        "count_day": lambda v: (f"{v['gt_vehicles']} véhicules comptés à la main, {len(v['clips'])} clip(s) ; "
+                                f"oubliés {v['missed']}, en trop {v['extra']} (rappel {v['recall']}, précision {v['precision']})"),
+        "count_night": lambda v: (f"{v['gt_vehicles']} véhicules comptés à la main, {len(v['clips'])} clip(s) ; "
+                                  f"oubliés {v['missed']}, en trop {v['extra']} (rappel {v['recall']}, précision {v['precision']})"),
         "speed_mae": lambda v: f"{v['n']} véhicules chronométrés",
         "rules_recall": lambda v: f"{v['gt_events']} événements réels, {len(v['clips'])} clip(s)"
                                   + (f" — {v['note']}" if v.get("note") else ""),
@@ -307,7 +317,8 @@ def to_markdown(r: dict) -> str:
           "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for c in r["clips"]:
         cnt = c.get("counting")
-        cnt_s = f"{cnt['sys_total']}/{cnt['gt_total']} (exact. {cnt['accuracy']})" if cnt else "—"
+        cnt_s = (f"{cnt['sys_total']}/{cnt['gt_total']} (oubliés {len(cnt['missed_t'])}, en trop {len(cnt['extra_t'])})"
+                 if cnt else "—")
         sp = c.get("speed")
         sp_s = f"{sp['mae_kmh']} km/h (n={sp['n_matched']}/{sp['n_ref']})" if sp else "—"
         ru = c.get("rules")
@@ -328,6 +339,12 @@ def to_markdown(r: dict) -> str:
             L.append(f"- {c['clip_id']} : {', '.join(c['missing'])}")
     L += ["", "## Erreurs relevées (à analyser dans le mémoire)", ""]
     for c in r["clips"]:
+        cnt = c.get("counting")
+        if cnt and (cnt["missed_t"] or cnt["extra_t"]):
+            L.append(f"- {c['clip_id']} — comptage : oubliés à t = {cnt['missed_t']} s ; en trop à t = {cnt['extra_t']} s")
+            if cnt.get("compensated"):
+                L.append(f"  - **erreurs compensées** : le total ({cnt['sys_total']}/{cnt['gt_total']}) cache "
+                         f"{len(cnt['missed_t']) + len(cnt['extra_t'])} erreurs ; juger sur le rappel et la précision")
         ru = c.get("rules")
         if ru and ru["false_list"]:
             L.append(f"- {c['clip_id']} — fausses alertes : " +
