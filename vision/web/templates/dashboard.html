@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+<div class="kpis" id="kpis"></div>
+<div class="two">
+  <div>
+    <h2>Caméras</h2>
+    <div class="grid cams" id="cams"><div class="card muted">Chargement…</div></div>
+  </div>
+  <div>
+    <h2>Dernières alertes</h2>
+    <div class="card"><table><thead><tr><th>Heure</th><th>Type</th><th>Caméra</th><th>Statut</th></tr></thead><tbody id="recent"></tbody></table>
+    <p class="small"><a href="{{ url_for('alerts') }}">Toutes les alertes →</a></p></div>
+    <h2 style="margin-top:16px">Décisions par type</h2>
+    <div class="card"><table><thead><tr><th>Type</th><th class="num">Total</th><th class="num">Confirmées</th><th class="num">Rejetées</th><th class="num">En attente</th></tr></thead>
+    <tbody>{% for s in stats %}<tr><td>{{ EVENT_LABELS.get(s.type, s.type) }}</td><td class="num">{{ s.total }}</td><td class="num">{{ s.confirmed or 0 }}</td><td class="num">{{ s.rejected or 0 }}</td><td class="num">{{ s.pending or 0 }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Aucune alerte pour l'instant.</td></tr>{% endfor %}</tbody></table>
+    <p class="small muted">Une alerte rejetée est comptée comme fausse alerte.</p></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const fmtT = ts => new Date(ts*1000).toLocaleTimeString('fr-FR');
+const SL={NOUVEAU:'Nouveau',EN_COURS:'En cours',CONFIRME:'Confirmé',REJETE:'Rejeté'};
+const n = v => v===null||v===undefined ? '—' : v;
+function camCard(c){
+  const h=c.health||{}, m=c.measures||{};
+  const st=h.state||'INCONNU';
+  const STL={STREAMING:'EN DIRECT',DEGRADED:'DÉGRADÉE',RECONNECTING:'RECONNEXION',OFFLINE:'HORS LIGNE',ENDED:'TERMINÉE',STOPPED:'ARRÊTÉE',CONNECTING:'CONNEXION'};
+  let lanes='';
+  for(const [id,l] of Object.entries(m.lanes||{})){
+    lanes+=`<tr><td class="mono">${esc(id)}</td><td class="num">${l.vehicles}</td><td class="num">${(l.occupancy*100).toFixed(0)} %</td><td class="num">${n(l.mean_speed_kmh)}</td><td class="num">${l.queue_vehicles}${l.queue_length_m?` / ${l.queue_length_m} m`:''}</td><td><span class="lvl lvl-${esc(l.level)}">${esc(l.level)}</span></td></tr>`;
+  }
+  let lines='';
+  for(const [id,l] of Object.entries(m.lines||{})){
+    const parts=Object.entries(l.totals).map(([d,cl])=>`${esc(d)} : ${Object.values(cl).reduce((a,b)=>a+b,0)}`).join(' · ');
+    lines+=`<div class="small"><b class="mono">${esc(id)}</b> ${l.total} véh. (${parts}) — débit ${l.flow_veh_h} véh/h</div>`;
+  }
+  const lights=Object.entries(m.lights||{}).map(([id,col])=>`<span class="small"><span class="light ${col}"></span>${esc(id)}</span>`).join(' ');
+  const inval = (m.valid===false) ? `<div class="invalid">Mesures non valides : ${esc((m.reasons||[]).join(', '))}</div>` : '';
+  return `<div class="card"><h3><span>${esc(c.name)}</span><span class="state s-${esc(st)}">${esc(STL[st]||st)}</span></h3>
+   <div class="small muted mono">${esc(c.id)} · ${h.fps?h.fps+' img/s':''} ${h.backend?'· '+esc(h.backend):''} ${h.latency_ms?'· latence '+Math.round(h.latency_ms)+' ms':''} ${h.calibration_version?'· calib. v'+h.calibration_version:''}</div>
+   ${c.error?`<div class="invalid">${esc(c.error)}</div>`:''}
+   <img class="snap" src="${c.snapshot}?t=${Date.now()}" onerror="this.style.visibility='hidden'">
+   ${inval}
+   ${lanes?`<table><thead><tr><th>Voie</th><th class="num">Véh.</th><th class="num">Occup.</th><th class="num">km/h</th><th class="num">File</th><th>Niveau</th></tr></thead><tbody>${lanes}</tbody></table>`:''}
+   <div style="margin-top:8px">${lines}</div><div style="margin-top:6px">${lights}</div></div>`;
+}
+async function refresh(){
+  try{
+    const r=await fetch('/api/state'); if(r.status===401){location.href='/login';return;}
+    const s=await r.json();
+    document.getElementById('cams').innerHTML = s.cameras.length? s.cameras.map(camCard).join('') : '<div class="card muted">Aucune caméra configurée.</div>';
+    const c=s.counts;
+    document.getElementById('kpis').innerHTML=
+      `<div class="kpi"><b>${s.cameras.filter(x=>x.health&&x.health.state==='STREAMING').length}/${s.cameras.length}</b><span>caméras actives</span></div>
+       <div class="kpi"><b style="color:var(--accent)">${c.NOUVEAU||0}</b><span>alertes nouvelles</span></div>
+       <div class="kpi"><b style="color:var(--info)">${c.EN_COURS||0}</b><span>en cours de traitement</span></div>
+       <div class="kpi"><b style="color:var(--ok)">${c.CONFIRME||0}</b><span>confirmées</span></div>
+       <div class="kpi"><b class="muted">${c.REJETE||0}</b><span>rejetées</span></div>`;
+    document.getElementById('recent').innerHTML = s.recent.map(e=>`<tr class="click" onclick="location.href='/alerts/${e.id}'"><td class="mono">${fmtT(e.ts)}</td><td class="sev-${e.severity}">${esc(e.type)}</td><td class="mono small">${esc(e.camera)}</td><td><span class="st st-${e.status}">${SL[e.status]||e.status}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">—</td></tr>';
+  }catch(e){console.error(e);}
+}
+refresh(); setInterval(refresh, 2000);
+</script>
+{% endblock %}

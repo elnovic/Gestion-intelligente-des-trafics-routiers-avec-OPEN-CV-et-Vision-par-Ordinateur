@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% block title %}Historique{% endblock %}
+{% block content %}
+<h1>Historique et exports</h1>
+<form class="inline" id="f" onsubmit="load();return false;">
+  <label>Caméra<select name="camera" id="cam">{% for cid in cams %}<option>{{cid}}</option>{% endfor %}</select></label>
+  <label>Depuis<input type="datetime-local" name="since" id="since"></label>
+  <label>Jusqu'à<input type="datetime-local" name="until" id="until"></label>
+  <button class="primary">Afficher</button>
+  <span style="flex:1"></span>
+  <a class="btn" href="#" onclick="exp('measures','csv')">Mesures CSV</a>
+  <a class="btn" href="#" onclick="exp('measures','json')">Mesures JSON</a>
+  <a class="btn" href="#" onclick="exp('events','csv')">Événements CSV</a>
+  <a class="btn" href="#" onclick="exp('events','json')">Événements JSON</a>
+</form>
+<h2>Occupation par voie (%)</h2>
+<canvas class="chart" id="occ"></canvas><div class="legend" id="leg1"></div>
+<h2 style="margin-top:18px">Vitesse moyenne par voie (km/h)</h2>
+<canvas class="chart" id="spd"></canvas><div class="legend" id="leg2"></div>
+<h2 style="margin-top:18px">Débit par ligne de comptage (véh/h)</h2>
+<canvas class="chart" id="flow"></canvas><div class="legend" id="leg3"></div>
+<p class="small muted">Historique échantillonné toutes les 10 s. Les mesures marquées « non valides » (image dégradée, caméra déplacée) sont exclues des courbes.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+const COLORS=['#4ea1d3','#f2b134','#3fb67a','#e5534b','#b07cd8','#5fd3c4','#d3884e','#a0a8b0'];
+function iso(d){const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;}
+const now=new Date(); document.getElementById('until').value=iso(now); document.getElementById('since').value=iso(new Date(now-6*3600e3));
+function qs(){const f=new FormData(document.getElementById('f'));return new URLSearchParams(f).toString();}
+function exp(k,fmt){location.href=`/export/${k}.${fmt}?`+qs();}
+function draw(id,legId,series,unit){
+  const cv=document.getElementById(id), dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight;
+  cv.width=W*dpr; cv.height=H*dpr; const g=cv.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,W,H);
+  const pts=Object.values(series).flat(); if(!pts.length){g.fillStyle='#8a9aa8';g.fillText('Aucune donnée sur la période',20,30);document.getElementById(legId).innerHTML='';return;}
+  const x0=Math.min(...pts.map(p=>p[0])), x1=Math.max(...pts.map(p=>p[0]))||x0+1, y1=Math.max(1,...pts.map(p=>p[1]))*1.1;
+  const L=48,R=12,T=12,B=26, X=x=>L+(x-x0)/(x1-x0||1)*(W-L-R), Y=y=>H-B-y/y1*(H-T-B);
+  g.strokeStyle='#2a3540'; g.fillStyle='#8a9aa8'; g.font='11px monospace';
+  for(let i=0;i<=4;i++){const y=y1*i/4; g.beginPath(); g.moveTo(L,Y(y)); g.lineTo(W-R,Y(y)); g.stroke(); g.fillText(y.toFixed(0),6,Y(y)+4);}
+  for(let i=0;i<=5;i++){const x=x0+(x1-x0)*i/5; g.fillText(new Date(x*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),X(x)-16,H-8);}
+  let leg='', k=0;
+  for(const [name,s] of Object.entries(series)){
+    const c=COLORS[k++%COLORS.length]; g.strokeStyle=c; g.lineWidth=2; g.beginPath();
+    s.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1]))); g.stroke();
+    leg+=`<span><i style="background:${c}"></i>${esc(name)}</span>`;
+  }
+  document.getElementById(legId).innerHTML=leg;
+}
+async function load(){
+  const p=new URLSearchParams(qs()); const r=await fetch('/api/history?'+p); const rows=await r.json();
+  const occ={}, spd={}, flow={};
+  for(const m of rows){ if(m.valid===false) continue;
+    for(const [l,v] of Object.entries(m.lanes||{})){ (occ[l]=occ[l]||[]).push([m.ts, v.occupancy*100]); if(v.mean_speed_kmh!==null)(spd[l]=spd[l]||[]).push([m.ts,v.mean_speed_kmh]); }
+    for(const [l,v] of Object.entries(m.lines||{})) (flow[l]=flow[l]||[]).push([m.ts, v.flow_veh_h]);
+  }
+  draw('occ','leg1',occ); draw('spd','leg2',spd); draw('flow','leg3',flow);
+}
+load();
+</script>
+{% endblock %}

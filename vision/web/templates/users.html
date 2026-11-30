@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% block title %}Utilisateurs{% endblock %}
+{% block content %}
+<h1>Utilisateurs</h1>
+<div class="card"><table>
+<thead><tr><th>Identifiant</th><th>Rôle</th><th>Voir les plaques</th><th>Actif</th><th>Nouveau mot de passe</th><th></th></tr></thead>
+<tbody>
+{% for u in users %}
+<tr><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="update"><input type="hidden" name="username" value="{{ u.username }}">
+  <td class="mono">{{ u.username }}</td>
+  <td><select name="role"><option value="operator" {{ 'selected' if u.role=='operator' }}>opérateur</option><option value="admin" {{ 'selected' if u.role=='admin' }}>administrateur</option></select></td>
+  <td><input type="checkbox" name="can_view_plates" value="1" {{ 'checked' if u.can_view_plates }}></td>
+  <td><input type="checkbox" name="active" value="1" {{ 'checked' if u.active }}></td>
+  <td><input type="password" name="password" placeholder="inchangé" autocomplete="new-password"></td>
+  <td><button>Enregistrer</button></td>
+</form></tr>
+{% endfor %}
+</tbody></table></div>
+<h2 style="margin-top:20px">Ajouter un utilisateur</h2>
+<form class="inline card" method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="create">
+  <label>Identifiant<input name="username" required></label>
+  <label>Mot de passe (≥ 10 car.)<input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+  <label>Rôle<select name="role"><option value="operator">opérateur</option><option value="admin">administrateur</option></select></label>
+  <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="can_view_plates" value="1"> voir les plaques</label>
+  <button class="primary">Créer</button>
+</form>
+<p class="small muted">Le droit « voir les plaques » doit rester limité aux personnes habilitées ; chaque consultation est journalisée avec son motif.</p>
+{% endblock %}

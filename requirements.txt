@@ -1,10 +1,20 @@
-ultralytics>=8.4          # YOLO26 + suivi ByteTrack / BoT-SORT
-openvino>=2026.0          # accélération Intel (processeur et carte graphique Iris Xe)
+# Socle (obligatoire)
 opencv-python>=4.10
 numpy>=1.26
-pyyaml>=6.0
+scipy>=1.11
 pydantic>=2.6
-cryptography>=42          # chiffrement des plaques (AES-GCM)
-fast-alpr[onnx]>=0.3      # lecture de plaques (détection + OCR)
-redis>=5.0                # bus d'événements (optionnel : sinon fichiers JSONL)
+PyYAML>=6.0
+cryptography>=42
+flask>=3.0
+
+# Détection YOLO26 + suivi ByteTrack + accélération Intel (PC cible)
+ultralytics>=8.3.200
+openvino>=2025.0
+lap>=0.5            # utilisé par ByteTrack (Ultralytics)
+
+# Lecture de plaques
+fast-alpr[onnx]>=0.3
+
+# Optionnel
+redis>=5.0          # publication sur Redis Streams (sinon fichiers JSON Lines)
 pytest>=8.0

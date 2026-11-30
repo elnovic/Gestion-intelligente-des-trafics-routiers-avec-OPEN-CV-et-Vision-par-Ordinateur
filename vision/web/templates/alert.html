@@ -1,0 +1,73 @@
+{% extends "base.html" %}{% block title %}{{ EVENT_LABELS.get(ev.type, ev.type) }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('alerts') }}">← Alertes</a></p>
+<h1>{{ EVENT_LABELS.get(ev.type, ev.type) }} <span class="st st-{{ ev.status }}" id="status">{{ STATUS_LABELS[ev.status] }}</span></h1>
+{% if readonly and ev.status=='EN_COURS' %}<div class="flash">Alerte réservée par <b>{{ ev.reserved_by }}</b> : lecture seule.</div>{% endif %}
+<div class="two">
+  <div class="card">
+    <h2>Preuve (floutée)</h2>
+    {% if ev.evidence_status == 'ready' and ev.clip %}
+      <video controls autoplay muted loop src="{{ url_for('evidence', rel=ev.clip) }}"></video>
+      <p class="small muted">Extrait avant/après l'événement. Vignette :</p>
+      <img class="thumb" src="{{ url_for('evidence', rel=ev.thumbnail) }}" alt="vignette">
+    {% elif ev.evidence_status == 'pending' %}<p class="muted">Preuve en cours d'écriture… <a href="">actualiser</a></p>
+    {% elif ev.evidence_status == 'purged' %}<p class="muted">Preuve supprimée (durée de conservation dépassée).</p>
+    {% else %}<p class="muted">Aucune preuve disponible.</p>{% endif %}
+  </div>
+  <div>
+    <div class="card">
+      <h2>Informations</h2>
+      <dl>
+        <dt>Date</dt><dd>{{ fmt_ts(ev.ts) }}</dd>
+        <dt>Caméra</dt><dd>{{ ev.camera_id }}</dd>
+        <dt>Catégorie</dt><dd>{{ ev.category }} · gravité {{ {'high':'haute','medium':'moyenne','low':'basse'}.get(ev.severity, ev.severity) }}</dd>
+        <dt>Zone / voie</dt><dd>{{ ev.zone or '—' }}</dd>
+        {% if ev.track_id %}<dt>Véhicule</dt><dd>{{ CLASS_LABELS.get(ev.vehicle_class, ev.vehicle_class) }} · piste #{{ ev.track_id }}</dd>{% endif %}
+        {% if ev.speed_kmh %}<dt>Vitesse estimée</dt><dd>{{ '%.1f'|format(ev.speed_kmh) }} km/h</dd>{% endif %}
+        {% for k, v in ev.details.items() %}<dt>{{ DETAIL_LABELS.get(k, k) }}</dt><dd>{{ v }}</dd>{% endfor %}
+      </dl>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Plaque</h2>
+      {% if ev.plate_status == 'read' and ev.plate_ct %}
+        {% if can_plate %}
+          <div id="plateBox"><label>Motif de consultation (journalisé)<input id="reason" placeholder="ex. vérification infraction"></label>
+          <button style="margin-top:8px" onclick="reveal()">Afficher la plaque</button></div>
+        {% else %}<p class="muted">Plaque lue et chiffrée. Vous n'avez pas le droit de la consulter.</p>{% endif %}
+      {% else %}
+        <p class="muted">{{ {'unreadable':'Plaque illisible.','too_small':'Véhicule trop petit dans l\'image : lecture non tentée.','disabled':'Lecture de plaques désactivée.','not_requested':'Non demandée (incident).','purged':'Supprimée.'}.get(ev.plate_status, ev.plate_status or 'Non demandée.') }}</p>
+      {% endif %}
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Décision</h2>
+      {% if ev.status in ('CONFIRME','REJETE') %}
+        <p>{{ STATUS_LABELS[ev.status] }} par <b>{{ ev.decided_by }}</b> le {{ fmt_ts(ev.decided_at) }}</p>
+        {% if ev.comment %}<p class="muted">« {{ ev.comment }} »</p>{% endif %}
+      {% elif not readonly %}
+        <textarea id="comment" placeholder="Commentaire (obligatoire pour un rejet)"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="ok" onclick="decide('confirm')">Confirmer</button>
+          <button class="bad" onclick="decide('reject')">Rejeter (fausse alerte)</button>
+          <button onclick="release()">Libérer</button>
+        </div>
+        <p class="small muted">Réservée à votre nom ; sans action pendant 15 min, elle redevient « Nouveau ».</p>
+      {% else %}<p class="muted">Lecture seule.</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const ID = "{{ ev.id }}";
+async function decide(d){
+  const j = await post(`/api/alerts/${ID}/decision`, {decision:d, comment:document.getElementById('comment').value});
+  if(j.ok) location.reload(); else alert(j.error||'Erreur');
+}
+async function release(){ await post(`/api/alerts/${ID}/release`); location.href='/alerts'; }
+async function reveal(){
+  const j = await post(`/api/alerts/${ID}/plate`, {reason:document.getElementById('reason').value});
+  if(j.ok) document.getElementById('plateBox').innerHTML = `<span class="plate">${esc(j.plate)}</span><p class="small muted">Consultation enregistrée dans le journal d'audit.</p>`;
+  else alert(j.error||'Accès refusé');
+}
+</script>
+{% endblock %}

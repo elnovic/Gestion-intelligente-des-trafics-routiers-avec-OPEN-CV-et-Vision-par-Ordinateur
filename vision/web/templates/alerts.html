@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block title %}Alertes{% endblock %}
+{% block content %}
+<h1>Alertes</h1>
+<form class="inline" method="get">
+  <label>Statut<select name="status"><option value="">Tous</option>{% for k,v in STATUS_LABELS.items() %}<option value="{{k}}" {{ 'selected' if f.status==k }}>{{v}}</option>{% endfor %}</select></label>
+  <label>Type<select name="type"><option value="">Tous</option>{% for k,v in EVENT_LABELS.items() %}<option value="{{k}}" {{ 'selected' if f.type==k }}>{{v}}</option>{% endfor %}</select></label>
+  <label>Caméra<select name="camera"><option value="">Toutes</option>{% for cid in cams %}<option {{ 'selected' if f.camera==cid }}>{{cid}}</option>{% endfor %}</select></label>
+  {% if user.can_view_plates %}<label>Plaque (recherche par empreinte)<input name="plate" value="{{ plate_q }}" placeholder="AB-123-CD"></label>{% endif %}
+  <button>Filtrer</button>
+</form>
+<div class="card"><table>
+<thead><tr><th>Date</th><th>Type</th><th>Gravité</th><th>Caméra</th><th>Zone</th><th>Véhicule</th><th class="num">Vitesse</th><th>Plaque</th><th>Preuve</th><th>Statut</th></tr></thead>
+<tbody>
+{% for e in events %}
+<tr class="click" onclick="location.href='{{ url_for('alert', event_id=e.id) }}'">
+  <td class="mono small">{{ fmt_ts(e.ts) }}</td>
+  <td>{{ EVENT_LABELS.get(e.type, e.type) }} <span class="muted small">({{ e.category }})</span></td>
+  <td class="sev-{{ e.severity }}">{{ {'high':'haute','medium':'moyenne','low':'basse'}.get(e.severity, e.severity) }}</td>
+  <td class="mono small">{{ e.camera_id }}</td><td class="mono">{{ e.zone or '' }}</td>
+  <td>{{ CLASS_LABELS.get(e.vehicle_class, e.vehicle_class or '') }}{% if e.track_id %} <span class="muted small">#{{ e.track_id }}</span>{% endif %}</td>
+  <td class="num">{{ '%.0f'|format(e.speed_kmh) if e.speed_kmh else '' }}</td>
+  <td class="small">{{ {'read':'lue (chiffrée)','unreadable':'illisible','too_small':'trop petite','disabled':'désactivée'}.get(e.plate_status, '—') }}</td>
+  <td class="small">{{ {'ready':'prête','pending':'en cours','purged':'supprimée'}.get(e.evidence_status, e.evidence_status or '—') }}</td>
+  <td><span class="st st-{{ e.status }}">{{ STATUS_LABELS[e.status] }}</span>{% if e.reserved_by and e.status=='EN_COURS' %} <span class="small muted">{{ e.reserved_by }}</span>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="10" class="muted">Aucune alerte.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

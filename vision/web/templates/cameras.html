@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Caméras{% endblock %}
+{% block content %}
+<h1>Caméras</h1>
+<div class="card"><table>
+<thead><tr><th>Identifiant</th><th>Nom</th><th>Source</th><th>Détecteur</th><th>Voies / lignes / zones / feux</th><th>Calibration</th><th></th></tr></thead>
+<tbody>
+{% for cid, c in cams.items() %}
+<tr>
+  <td class="mono">{{ cid }}</td><td>{{ c.name }}</td>
+  {% if c.cfg %}
+  <td class="small mono">{{ c.cfg.source.kind }} · {{ c.cfg.source.mode }} · {{ c.cfg.source.target_fps }} img/s<br><span class="muted">{{ c.cfg.source.uri[:60] }}</span></td>
+  <td class="small">{{ c.cfg.detector.backend }}{% if c.cfg.detector.backend=='yolo' %} · {{ c.cfg.detector.model }} · {{ c.cfg.detector.device }}{% endif %}</td>
+  <td class="mono">{{ c.cfg.lanes|length }} / {{ c.cfg.lines|length }} / {{ c.cfg.no_stopping_zones|length }} / {{ c.cfg.traffic_lights|length }}</td>
+  <td class="small">{% if c.cal_active %}v{{ c.cal_active }} active ({{ c.cal_versions|length }} version{{ 's' if c.cal_versions|length>1 }}){% else %}<span class="sev-high">aucune</span>{% endif %}</td>
+  <td><a class="btn" href="{{ url_for('calibrate', camera_id=cid) }}">Calibrer</a></td>
+  {% else %}
+  <td colspan="5"><div class="invalid">{{ c.error or 'Fiche absente (caméra vue uniquement dans les publications)' }}</div></td>
+  {% endif %}
+</tr>
+{% endfor %}
+</tbody></table></div>
+<p class="small muted">Chaque caméra est décrite par une fiche YAML dans <span class="mono">configs/cameras/</span>, validée au chargement. Le moteur applique une nouvelle calibration sans redémarrage.</p>
+{% endblock %}

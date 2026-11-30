@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Mon compte{% endblock %}
+{% block content %}
+<h1>Mon compte</h1>
+<form class="card" method="post" style="max-width:420px"><input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Mot de passe actuel<input type="password" name="old" required autocomplete="current-password"></label><br>
+  <label>Nouveau mot de passe (≥ 10 caractères)<input type="password" name="new" required minlength="10" autocomplete="new-password"></label><br>
+  <button class="primary">Changer le mot de passe</button>
+</form>
+{% endblock %}

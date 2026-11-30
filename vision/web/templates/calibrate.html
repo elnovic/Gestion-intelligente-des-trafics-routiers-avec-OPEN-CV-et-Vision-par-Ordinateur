@@ -1,0 +1,70 @@
+{% extends "base.html" %}{% block title %}Calibration {{ cam.id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('admin_cameras') }}">← Caméras</a></p>
+<h1>Calibrer « {{ cam.name }} »</h1>
+<div class="two">
+  <div class="card">
+    <h2>1. Cliquez au moins 4 points au sol</h2>
+    <p class="small muted">Choisissez des repères mesurables : coins de marquages, extrémités de lignes discontinues, bords de voie. Évitez les points alignés. Coordonnées en mètres dans un repère au sol de votre choix (x en travers, y le long de la route).</p>
+    <div class="calib-wrap" id="wrap"><img id="img" src="{{ url_for('snapshot', camera_id=cam.id) }}?t={{ range(1,99999)|random }}"><svg id="svg"></svg></div>
+    <p class="small"><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="ov" checked onchange="redraw()"> Afficher voies et lignes de la fiche</label></p>
+  </div>
+  <div>
+    <div class="card">
+      <h2>2. Coordonnées réelles</h2>
+      <table><thead><tr><th>#</th><th class="num">x px</th><th class="num">y px</th><th>X (m)</th><th>Y (m)</th><th></th></tr></thead><tbody id="pts"></tbody></table>
+      <div style="display:flex;gap:8px;margin-top:10px"><button onclick="compute()">Calculer</button><button onclick="pts=[];redraw()">Effacer</button></div>
+      <div id="res" style="margin-top:10px"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Versions</h2>
+      {% if current %}<p class="small">Active : <b>v{{ active }}</b> — erreur moyenne {{ '%.3f'|format(current.mean_error_m) }} m, par {{ current.author or '?' }}</p>{% else %}<p class="sev-high">Aucune calibration : vitesses et règles de vitesse indisponibles.</p>{% endif %}
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        {% for v in versions %}<button onclick="activate({{v}})" {{ 'disabled' if v==active }}>v{{ v }}</button>{% endfor %}
+        {% if versions|length > 1 %}<button onclick="rollback()">↶ Version précédente</button>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const CAM="{{ cam.id }}", OVERLAY={{ overlay|safe }};
+const CURRENT={{ (current|tojson) if current else 'null' }};
+let pts = CURRENT ? CURRENT.image_points.map((p,i)=>({x:p[0],y:p[1],X:CURRENT.world_points[i][0],Y:CURRENT.world_points[i][1]})) : [];
+const img=document.getElementById('img'), svg=document.getElementById('svg');
+img.addEventListener('click',e=>{
+  const r=img.getBoundingClientRect(), k=img.naturalWidth/r.width;
+  pts.push({x:+((e.clientX-r.left)*k).toFixed(1), y:+((e.clientY-r.top)*k).toFixed(1), X:'', Y:''}); redraw();
+});
+img.addEventListener('load',redraw);
+function redraw(){
+  const W=img.naturalWidth,H=img.naturalHeight; svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  let s='';
+  if(document.getElementById('ov').checked){
+    for(const p of OVERLAY.lanes) s+=`<polygon points="${p.map(q=>q.join(',')).join(' ')}" fill="rgba(78,161,211,.12)" stroke="#4ea1d3" stroke-width="1"/>`;
+    for(const l of OVERLAY.lines) s+=`<line x1="${l[0][0]}" y1="${l[0][1]}" x2="${l[1][0]}" y2="${l[1][1]}" stroke="#f2b134" stroke-width="2"/>`;
+  }
+  pts.forEach((p,i)=>{s+=`<circle cx="${p.x}" cy="${p.y}" r="5" fill="#e5534b" stroke="#fff" stroke-width="1.5"/><text x="${p.x+8}" y="${p.y-6}" fill="#fff" font-size="14" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">${i+1}</text>`;});
+  svg.innerHTML=s;
+  document.getElementById('pts').innerHTML=pts.map((p,i)=>`<tr><td>${i+1}</td><td class="num">${p.x}</td><td class="num">${p.y}</td>
+    <td><input style="width:80px" value="${p.X}" oninput="pts[${i}].X=this.value"></td><td><input style="width:80px" value="${p.Y}" oninput="pts[${i}].Y=this.value"></td>
+    <td><button onclick="pts.splice(${i},1);redraw()">✕</button></td></tr>`).join('');
+}
+function payload(){return {image_points:pts.map(p=>[p.x,p.y]), world_points:pts.map(p=>[parseFloat(p.X),parseFloat(p.Y)])};}
+async function compute(){
+  const body=payload(); if(body.world_points.some(w=>w.some(isNaN))){alert('Saisir les coordonnées en mètres de chaque point.');return;}
+  const j=await post(`/api/calibrate/${CAM}/compute`, body); const res=document.getElementById('res');
+  if(!j.ok){res.innerHTML=`<div class="invalid">${esc(j.error)}</div>`;return;}
+  res.innerHTML=`<p>Erreur de reprojection : moyenne <b>${j.mean_error_m} m</b>, max ${j.max_error_m} m</p>
+    ${j.warnings.map(w=>`<div class="flash">${esc(w)}</div>`).join('')}
+    <h2>3. Contrôle de la vue de dessus</h2><p class="small muted">Les voies doivent apparaître droites et parallèles, de largeur régulière.</p>
+    <img src="${j.birdseye}" style="max-width:100%;border-radius:6px;border:1px solid var(--line)">
+    <div style="margin-top:10px"><button class="primary" onclick="save()">4. Valider et appliquer (nouvelle version)</button></div>`;
+}
+async function save(){const j=await post(`/api/calibrate/${CAM}/save`, payload()); if(j.ok){alert('Version '+j.version+' enregistrée et appliquée à chaud.');location.reload();} else alert(j.error);}
+async function activate(v){const j=await post(`/api/calibrate/${CAM}/activate`,{version:v}); j.ok?location.reload():alert(j.error);}
+async function rollback(){const j=await post(`/api/calibrate/${CAM}/activate`,{rollback:true}); j.ok?location.reload():alert(j.error);}
+redraw();
+</script>
+{% endblock %}

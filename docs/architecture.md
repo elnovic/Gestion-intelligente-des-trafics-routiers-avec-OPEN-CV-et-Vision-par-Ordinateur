@@ -53,3 +53,13 @@ Services — Docker
 - Retenu : comptage, densité, vitesse, incidents, infractions, plaques (à la demande),
   multi-caméras, tableau de bord.
 - Exclu : feux adaptatifs, commande de vrais feux, ré-identification entre caméras.
+
+## Écarts entre l'architecture cible et la réalisation (version 1)
+
+| Architecture cible | Réalisé | Raison |
+|---|---|---|
+| PostgreSQL + TimescaleDB | Publication Redis Streams ou JSON Lines ; base SQLite (mode WAL) pour l'interface | une seule application écrit en base (l'interface) ; les moteurs écrivent dans des fichiers séparés, donc pas d'écritures concurrentes |
+| API FastAPI + interface React | Interface Flask (pages serveur + JavaScript) | délai du projet ; les données publiées restent les mêmes, une API pourra les lire plus tard |
+| Un service d'inférence partagé | Un modèle OpenVINO par processus caméra | plus simple et isolé ; à revoir si le banc de performance montre une saturation de l'Iris Xe |
+
+Le dossier de conception (Word) décrit déjà la version réalisée : décisions D1 à D8, classes et règles.
