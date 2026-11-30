@@ -4,7 +4,7 @@
 camera_id: ny_i87_exit5
 name: "I-87 Exit 5 (511NY)"
 source:
-  uri: "https://.../playlist.m3u8"   # VideoUrl renvoyée par `python -m trafic discover`
+  uri: "https://.../playlist.m3u8"   # VideoUrl renvoyée par `python -m vision discover`
   kind: hls
   mode: live                         # dernière image disponible (D3)
   target_fps: 6
