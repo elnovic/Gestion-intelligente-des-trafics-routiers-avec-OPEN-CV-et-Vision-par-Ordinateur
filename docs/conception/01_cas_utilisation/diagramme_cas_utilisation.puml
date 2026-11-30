@@ -1,0 +1,70 @@
+@startuml cas_utilisation
+' Diagramme de cas d'utilisation global — à ouvrir sur plantuml.com, dans VS Code (extension PlantUML) ou draw.io
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Opérateur de trafic" as OP
+actor "Administrateur" as ADM
+actor "Source vidéo\n(flux 511 / fichier)" as SRC <<système>>
+actor "Planificateur" as CLK <<système>>
+
+ADM --|> OP
+
+rectangle "Système de gestion intelligente du trafic" {
+  usecase "S'authentifier" as UC20
+
+  usecase "Superviser les caméras\nen temps réel" as UC1
+  usecase "Consulter les mesures\nde trafic" as UC2
+  usecase "Traiter une alerte" as UC3
+  usecase "Consulter les preuves" as UC4
+
+  usecase "Consulter l'historique\net les statistiques" as UC5
+  usecase "Exporter un rapport" as UC6
+
+  usecase "Gérer les caméras" as UC7
+  usecase "Calibrer une caméra" as UC8
+  usecase "Définir zones et lignes" as UC9
+  usecase "Configurer les règles\n(seuils, limites)" as UC10
+  usecase "Gérer les utilisateurs" as UC11
+  usecase "Paramétrer la confidentialité" as UC12
+
+  usecase "Analyser un flux vidéo" as UC13
+  usecase "Détecter et suivre\nles véhicules" as UC14
+  usecase "Mesurer le trafic\n(comptage, densité, vitesse)" as UC15
+  usecase "Détecter les incidents" as UC16
+  usecase "Détecter les infractions" as UC17
+  usecase "Lire la plaque" as UC18
+  usecase "Enregistrer des clips" as UC19
+}
+
+OP --> UC1
+OP --> UC2
+OP --> UC3
+OP --> UC5
+OP --> UC6
+ADM --> UC7
+ADM --> UC10
+ADM --> UC11
+ADM --> UC12
+SRC --> UC13
+CLK --> UC19
+
+UC1 ..> UC20 : <<include>>
+UC5 ..> UC20 : <<include>>
+UC7 ..> UC20 : <<include>>
+UC3 ..> UC4 : <<include>>
+UC7 ..> UC8 : <<include>>
+UC7 ..> UC9 : <<include>>
+UC13 ..> UC14 : <<include>>
+UC13 ..> UC15 : <<include>>
+UC13 ..> UC16 : <<include>>
+UC13 ..> UC17 : <<include>>
+UC18 ..> UC17 : <<extend>>\n[source assez nette]
+
+note bottom of UC20
+  Tous les cas d'utilisation
+  des acteurs humains incluent
+  « S'authentifier ».
+end note
+@enduml

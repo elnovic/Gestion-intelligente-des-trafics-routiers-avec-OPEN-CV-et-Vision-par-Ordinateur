@@ -1,0 +1,51 @@
+digraph UC {
+  rankdir=LR; splines=true; nodesep=0.25; ranksep=0.6;
+  fontname="Helvetica"; node [fontname="Helvetica", fontsize=11]; edge [fontname="Helvetica", fontsize=9, color="#555555", arrowsize=0.7];
+  node [shape=box, style="rounded,filled", fillcolor="#EEEDFE", color="#534AB7"];
+  op  [label="«acteur»\nOpérateur de trafic"];
+  adm [label="«acteur»\nAdministrateur"];
+  src [label="«acteur système»\nSource vidéo\n(flux 511 / fichier)"];
+  clk [label="«acteur système»\nPlanificateur"];
+  subgraph cluster_sys {
+    label="Système de gestion intelligente du trafic"; labelloc=t; fontsize=13; style="rounded,dashed"; color="#888780";
+    node [shape=ellipse, style=filled, fillcolor="#E1F5EE", color="#0F6E56"];
+    uc1  [label="Superviser les caméras\nen temps réel"];
+    uc2  [label="Consulter les mesures\nde trafic"];
+    uc3  [label="Traiter une alerte"];
+    uc4  [label="Consulter les preuves"];
+    uc5  [label="Consulter l'historique\net les statistiques"];
+    uc6  [label="Exporter un rapport"];
+    uc7  [label="Gérer les caméras"];
+    uc8  [label="Calibrer une caméra"];
+    uc9  [label="Définir zones et lignes"];
+    uc10 [label="Configurer les règles\n(seuils, limites)"];
+    uc11 [label="Gérer les utilisateurs"];
+    uc12 [label="Paramétrer la\nconfidentialité"];
+    uc13 [label="Analyser un flux vidéo"];
+    uc14 [label="Détecter et suivre\nles véhicules"];
+    uc15 [label="Mesurer le trafic\n(comptage, densité, vitesse)"];
+    uc16 [label="Détecter les incidents"];
+    uc17 [label="Détecter les infractions"];
+    uc18 [label="Lire la plaque"];
+    uc19 [label="Enregistrer des clips"];
+    uc20 [label="S'authentifier", fillcolor="#F1EFE8", color="#5F5E5A"];
+  }
+  op -> {uc1 uc2 uc3 uc5 uc6} [arrowhead=none];
+  
+  adm -> {uc7 uc10 uc11 uc12} [arrowhead=none];
+  adm -> op [arrowhead=onormal, style=solid, label="hérite"];
+  src -> uc13 [arrowhead=none];
+  clk -> uc19 [arrowhead=none];
+  edge [style=dashed, arrowhead=vee];
+  uc3 -> uc4 [label="«include»"];
+  uc7 -> uc8 [label="«include»"];
+  uc7 -> uc9 [label="«include»"];
+  uc13 -> uc14 [label="«include»"];
+  uc13 -> uc15 [label="«include»"];
+  uc13 -> uc16 [label="«include»"];
+  uc13 -> uc17 [label="«include»"];
+  uc18 -> uc17 [label="«extend»\n[source nette]"];
+  uc1 -> uc20 [label="«include»"];
+  uc5 -> uc20 [label="«include»"];
+  uc7 -> uc20 [label="«include»"];
+}

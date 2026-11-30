@@ -1,0 +1,38 @@
+# Modèle pour une vraie caméra (flux HLS 511, RTSP, webcam ou vidéo enregistrée).
+# Les coordonnées ci-dessous sont des EXEMPLES : redessinez lignes et zones sur
+# une image de votre caméra (python tools/draw_zones.py --source <URL>).
+source: "https://cctv1.dot.wi.gov:443/rtplive/CCTV-40-0029/playlist.m3u8"
+anchor: bottom               # caméra en perspective : point de contact avec la route
+
+detector:
+  type: yolo
+  weights: yolo11n.pt        # yolo11s.pt / yolo11m.pt si GPU ; téléchargé automatiquement
+  conf: 0.30
+  imgsz: 640
+
+tracker:
+  iou_threshold: 0.15        # flux à 10-15 fps : les boîtes se recouvrent peu d'une image à l'autre
+  max_center_dist: 1.2
+  max_misses: 8
+  min_hits: 3
+
+# Vitesse : homographie 4 points image -> 4 points au sol (mètres).
+# Repères typiques : largeur de voie 3,5 m, tirets de marquage 3 m + 10 m d'intervalle.
+speed:
+  image_points: [[420, 300], [610, 300], [700, 470], [300, 470]]
+  world_points: [[0, 0], [7, 0], [7, 30], [0, 30]]
+  window_s: 1.0
+
+lines:
+  - {name: Nord, p1: [380, 380], p2: [640, 380]}
+
+zones:
+  - {name: Voie1, polygon: [[420, 250], [510, 250], [500, 470], [300, 470]], thresholds: [0.15, 0.35]}
+  - {name: Voie2, polygon: [[515, 250], [610, 250], [700, 470], [505, 470]], thresholds: [0.15, 0.35]}
+
+# Sans carrefour équipé, le contrôleur reste en mode « recommandation ».
+# signal:
+#   mode: adaptive
+#   phases:
+#     - {name: A, lanes: [Voie1], min_green: 8, max_green: 45}
+#     - {name: B, lanes: [Voie2], min_green: 8, max_green: 45}

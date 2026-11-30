@@ -1,0 +1,46 @@
+# Carrefour simulé (vue zénithale) — tools/make_synthetic_video.py
+source: data/synthetic.mp4
+anchor: center              # vue zénithale -> centre de la boîte ; caméra en perspective -> bottom
+
+detector:
+  type: mog2                # yolo (recommandé sur vraies vidéos) | mog2 (OpenCV pur)
+  min_area: 500
+  max_area: 6000
+  history: 500
+  var_threshold: 30
+  learning_rate: 0.0003     # faible : un véhicule arrêté au feu ne doit pas « disparaître » dans le fond
+  background_ratio: 0.5
+  close_kernel: 5
+  close_iter: 1
+  warmup_frames: 10
+
+tracker:
+  iou_threshold: 0.2
+  max_center_dist: 1.0
+  max_misses: 10
+  min_hits: 3
+
+speed:
+  px_per_meter: 10.0
+  window_s: 1.0
+
+lines:                      # lignes de comptage (juste avant chaque ligne d'arrêt)
+  - {name: EB, p1: [400, 272], p2: [400, 318]}
+  - {name: WB, p1: [560, 222], p2: [560, 268]}
+  - {name: SB, p1: [432, 190], p2: [478, 190]}
+  - {name: NB, p1: [482, 350], p2: [528, 350]}
+
+zones:                      # zones d'approche (où se forment les files)
+  - {name: EB, polygon: [[0, 272], [420, 272], [420, 318], [0, 318]], thresholds: [0.10, 0.25]}
+  - {name: WB, polygon: [[540, 222], [960, 222], [960, 268], [540, 268]], thresholds: [0.10, 0.25]}
+  - {name: SB, polygon: [[432, 0], [478, 0], [478, 210], [432, 210]], thresholds: [0.10, 0.25]}
+  - {name: NB, polygon: [[482, 330], [528, 330], [528, 540], [482, 540]], thresholds: [0.10, 0.25]}
+
+signal:
+  mode: adaptive            # adaptive | fixed
+  yellow: 3
+  all_red: 2
+  gap_threshold: 0.5
+  phases:
+    - {name: EW, lanes: [EB, WB], min_green: 8, max_green: 45, fixed_green: 22}
+    - {name: NS, lanes: [SB, NB], min_green: 8, max_green: 35, fixed_green: 14}

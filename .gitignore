@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Modèles et exports (téléchargés ou générés)
+*.pt
+*.onnx
+*_openvino_model/
+
+# Données et sorties (jamais dans Git : volumineuses et parfois personnelles)
+data/
+outputs/
+recordings/
+*.mp4
+*.ts
+bench_resultats.csv
+
+# Secrets
+.env
+cameras.json
+
+# Éditeurs / système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
