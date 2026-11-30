@@ -43,6 +43,11 @@ def counting_metrics(gt: List[dict], sys: List[dict], exclude: Sequence[Sequence
     res["accuracy"] = round(1 - abs(len(sys) - len(gt)) / len(gt), 4) if gt else None
     pairs = match_crossings(gt, sys, tol_s)
     res["matched"] = len(pairs)
+    mg = {id(g) for g, _ in pairs}
+    ms = {id(x) for _, x in pairs}
+    res["missed_t"] = [round(g["t"], 2) for g in gt if id(g) not in mg]        # oubliés par le système
+    res["extra_t"] = [round(x["t"], 2) for x in sys if id(x) not in ms]       # comptés en trop
+    res["compensated"] = bool(res["missed_t"]) and bool(res["extra_t"])
     res["recall"] = round(len(pairs) / len(gt), 4) if gt else None
     res["precision"] = round(len(pairs) / len(sys), 4) if sys else None
     errs = [abs(s["speed_kmh"] - g["speed_kmh"]) for g, s in pairs
