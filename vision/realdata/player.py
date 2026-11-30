@@ -18,7 +18,7 @@ import numpy as np
 
 from ..sources.video_source import resize_for_analysis
 
-KEYS_HELP = "espace: lecture/pause  .: image suivante  ,: image précédente  +/-: vitesse  q: quitter"
+KEYS_HELP = "espace: lecture/pause  n: image suivante  p: image precedente  r/a: ralentir/accelerer  q: quitter"
 
 
 class FramePlayer:
@@ -81,15 +81,15 @@ class FramePlayer:
             return False
         if k == ord(" "):
             self.playing = not self.playing
-        elif k == ord("."):
+        elif k in (ord("n"), ord(".")):          # lettres : identiques en AZERTY et QWERTY
             self.playing = False
             self.forward()
-        elif k == ord(","):
+        elif k in (ord("p"), ord(",")):
             self.playing = False
             self.back()
-        elif k == ord("+"):
+        elif k in (ord("a"), ord("+"), ord("=")):
             self.speed = min(8.0, self.speed * 2)
-        elif k == ord("-"):
+        elif k in (ord("r"), ord("-")):
             self.speed = max(0.125, self.speed / 2)
         return True
 

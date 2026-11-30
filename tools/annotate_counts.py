@@ -3,12 +3,13 @@
     python tools\\annotate_counts.py --config configs\\cameras\\ma_camera.yaml --video data\\clips\\cam\\clip.mp4
            --line C1 [--debut 0] [--fin 600] [--annotateur Reine]
 
-La ligne de comptage de la fiche est affichée. Quand un véhicule la franchit (son point le
-plus bas, sous la carrosserie, comme le moteur), appuyer sur :
-   1 voiture   2 moto   3 bus   4 camion          -> sens + (libellé positive_label)
-   7 voiture   8 moto   9 bus   0 camion          -> sens - (libellé negative_label)
-   u annuler le dernier     espace lecture/pause   . / , image suivante / précédente   +/- vitesse
-   q terminer et enregistrer
+Cliquer d'abord une fois dans l'image (sinon les touches vont à PowerShell). La ligne de
+comptage de la fiche est affichée. Quand un véhicule la franchit (son point le plus bas,
+sous la carrosserie, comme le moteur), appuyer sur (lettres : valables en AZERTY et QWERTY) :
+   v voiture   m moto   b bus   c camion          -> sens - (libellé negative_label)
+   V voiture   M moto   B bus   C camion (Maj)    -> sens + (libellé positive_label)
+   u annuler le dernier     espace lecture/pause   n / p image suivante / précédente
+   r / a ralentir / accélérer     q terminer et enregistrer
 Conseil : compter à vitesse x0,5 ou image par image dans les moments chargés ; noter les
 cas douteux (véhicule caché) dans le mémoire. Résultat : <video>_comptage.csv
 """
@@ -22,8 +23,8 @@ import numpy as np
 from vision.config import load_camera_config
 from vision.realdata.player import KEYS_HELP, FramePlayer, put_lines, on_click, show
 
-POS = {ord("1"): "car", ord("2"): "motorcycle", ord("3"): "bus", ord("4"): "truck"}
-NEG = {ord("7"): "car", ord("8"): "motorcycle", ord("9"): "bus", ord("0"): "truck"}
+POS = {ord("V"): "car", ord("M"): "motorcycle", ord("B"): "bus", ord("C"): "truck"}
+NEG = {ord("v"): "car", ord("m"): "motorcycle", ord("b"): "bus", ord("c"): "truck"}
 
 
 def main():
@@ -44,6 +45,7 @@ def main():
     pl.skip_seconds(a.debut)
     out = Path(a.out or Path(a.video).with_name(Path(a.video).stem + "_comptage.csv"))
     marks = []
+    print("Cliquer une fois dans l'image, puis espace pour lancer la lecture.")
     while True:
         idx, img = pl.frame
         view = img.copy()
@@ -52,7 +54,7 @@ def main():
         npos = sum(1 for m in marks if m[1] == line.positive_label)
         put_lines(view, [f"t = {pl.t:7.2f} s  image {idx}  vitesse x{pl.speed:g}  {'LECTURE' if pl.playing else 'PAUSE'}",
                          f"+ {line.positive_label} : {npos}    - {line.negative_label} : {len(marks) - npos}",
-                         "1-4 sens + (voiture moto bus camion)   7,8,9,0 sens -   u annuler", KEYS_HELP])
+                         f"sens - ({line.negative_label}) : v voiture  m moto  b bus  c camion   |  Maj+lettre : sens + ({line.positive_label})   u annuler", KEYS_HELP])
         if marks and pl.t - marks[-1][0] < 1.0:
             put_lines(view, [f"compté : {marks[-1][1]} {marks[-1][2]}"], (8, view.shape[0] - 12), (0, 255, 0))
         show("comptage", view)

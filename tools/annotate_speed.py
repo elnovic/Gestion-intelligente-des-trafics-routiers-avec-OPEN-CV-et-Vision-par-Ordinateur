@@ -5,7 +5,7 @@
 1. Au démarrage : cliquer 2 points pour le repère A (ex. début d'un tiret), puis 2 points
    pour le repère B (début du tiret situé N cycles plus loin). --distance = écart réel A-B
    en mètres (ex. 3 cycles de 12,19 m = 36,58 m ; à vérifier sur Google Earth).
-2. Pour chaque véhicule : avancer image par image ( . et , ). Sur l'image où l'AVANT du
+2. Pour chaque véhicule : avancer image par image (n et p ; cliquer d'abord dans l'image). Sur l'image où l'AVANT du
    véhicule touche A, cliquer sur le véhicule ; puis sur l'image où il touche B, cliquer à
    nouveau. u annule le dernier clic, q enregistre.
 
