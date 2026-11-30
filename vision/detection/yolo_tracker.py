@@ -2,7 +2,7 @@
 
 * Le modèle PyTorch (``yolo26n.pt`` ou ``yolo26s.pt``, classes COCO) est exporté une
   fois au format OpenVINO (dossier ``yolo26n_openvino_model``), puis réutilisé.
-* Inférence sur la carte graphique Iris Xe (``intel:gpu``) avec repli automatique sur
+* Inférence sur la carte graphique Iris Xe (``xpu``, anciennement ``intel:gpu``) avec repli automatique sur
   le processeur (décision D2).
 * Le suivi utilise ByteTrack intégré à Ultralytics (``persist=True`` : un état par
   processus caméra, décision D1).
@@ -60,9 +60,9 @@ class YoloTracker(DetectorTracker):
     @staticmethod
     def _device_chain(cfg: DetectorCfg) -> List[str]:
         if not cfg.openvino:
-            return [cfg.device if not cfg.device.startswith("intel") else "cpu"]
+            return [cfg.device if not cfg.device.startswith(("intel", "xpu")) else "cpu"]
         chain = [cfg.device]
-        for d in ("intel:gpu", "intel:cpu", "cpu"):
+        for d in ("xpu", "intel:gpu", "cpu"):   # xpu : nom actuel ; intel:gpu : versions plus anciennes
             if d not in chain:
                 chain.append(d)
         return chain

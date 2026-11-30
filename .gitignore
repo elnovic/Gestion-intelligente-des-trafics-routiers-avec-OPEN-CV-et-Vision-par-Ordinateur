@@ -39,3 +39,6 @@ resultats/**/publication/
 resultats/**/tracks_mot.txt
 resultats/**/crossings.jsonl
 resultats/**/events.jsonl
+
+# Sorties de la commande yolo (Ultralytics)
+runs/
