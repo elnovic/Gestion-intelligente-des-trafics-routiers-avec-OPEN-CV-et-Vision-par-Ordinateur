@@ -9,6 +9,7 @@ peu fiable sur certains formats).
 """
 from __future__ import annotations
 
+import os
 from collections import deque
 from typing import Optional, Tuple
 
@@ -101,12 +102,79 @@ class FramePlayer:
         return 30
 
 
+_scales: dict = {}
+_scales_shown: set = set()
+_limits: list = []
+
+
+def _screen_limits() -> tuple:
+    """Taille maximale d'une fenêtre, en pixels réels de l'écran.
+
+    Sous Windows, la mise à l'échelle de l'affichage (125 %, 150 %) agrandit les fenêtres
+    OpenCV : on la désactive pour ce processus, puis on lit la résolution réelle de l'écran.
+    Réglage manuel possible : variables TRAFIC_ECRAN_HAUTEUR / TRAFIC_ECRAN_LARGEUR.
+    """
+    if _limits:
+        return _limits[0]
+    w, h = 1500, 850
+    if os.name == "nt":
+        try:
+            import ctypes
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)
+            except Exception:
+                ctypes.windll.user32.SetProcessDPIAware()
+            sw, sh = ctypes.windll.user32.GetSystemMetrics(0), ctypes.windll.user32.GetSystemMetrics(1)
+            if sw > 0 and sh > 0:
+                w, h = int(sw * 0.92), int(sh * 0.80)
+        except Exception:
+            pass
+    w = int(os.environ.get("TRAFIC_ECRAN_LARGEUR", w))
+    h = int(os.environ.get("TRAFIC_ECRAN_HAUTEUR", h))
+    _limits.append((w, h))
+    return w, h
+
+
+def display_scale(img: np.ndarray) -> float:
+    max_w, max_h = _screen_limits()
+    h, w = img.shape[:2]
+    return min(1.0, max_h / h, max_w / w)
+
+
+def show(name: str, img: np.ndarray) -> None:
+    """Affiche l'image réduite pour tenir à l'écran ; les clics restent en coordonnées d'analyse."""
+    s = display_scale(img)
+    _scales[name] = s
+    if name not in _scales_shown:
+        _scales_shown.add(name)
+        cv2.namedWindow(name, cv2.WINDOW_AUTOSIZE)
+        cv2.moveWindow(name, 0, 0)
+    if s < 1.0:
+        h, w = img.shape[:2]
+        img = cv2.resize(img, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
+    cv2.imshow(name, img)
+
+
+def on_click(name: str, callback) -> None:
+    """``callback(event, x, y)`` reçoit des coordonnées dans l'image d'analyse (non réduite)."""
+    _screen_limits()                 # avant la création de la fenêtre (mise à l'échelle Windows)
+    cv2.namedWindow(name, cv2.WINDOW_AUTOSIZE)
+    cv2.setMouseCallback(name, lambda ev, x, y, flags, param: callback(
+        ev, round(x / _scales.get(name, 1.0), 1), round(y / _scales.get(name, 1.0), 1)))
+
+
 def put_lines(img: np.ndarray, lines, org=(8, 18), color=(255, 255, 255)) -> None:
-    x, y = org
-    for s in lines:
-        cv2.putText(img, s, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 0, 0), 3, cv2.LINE_AA)
-        cv2.putText(img, s, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)
-        y += 19
+    """Texte lisible après la réduction d'affichage (taille compensée)."""
+    f = 1.0 / display_scale(img)
+    fs, th, step = 0.48 * f, max(1, int(round(f))), int(19 * f)
+    x, y = int(org[0]), int(org[1])
+    h = img.shape[0]
+    if y + (len(lines) - 1) * step > h - 5:
+        y = h - 5 - (len(lines) - 1) * step
+    for t in lines:
+        cv2.putText(img, t, (x, y), cv2.FONT_HERSHEY_SIMPLEX, fs, (0, 0, 0), th + 2, cv2.LINE_AA)
+        cv2.putText(img, t, (x, y), cv2.FONT_HERSHEY_SIMPLEX, fs, color, th, cv2.LINE_AA)
+        y += step
 
 
 def first_frame(source: str, width: int = 960, at_s: float = 2.0) -> np.ndarray:

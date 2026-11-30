@@ -34,3 +34,12 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
 - Premier lancement YOLO26 : échec, le dossier du modèle (`yolo26n_openvino_640`) n'était pas
   reconnu par Ultralytics, qui exige le suffixe `_openvino_model`. Corrigé :
   `yolo26n_640_openvino_model`.
+
+## 30/11/2026 — PC cible : premier passage YOLO26n (OpenVINO, 640 px) sur le clip Pexels n° 16922592 stabilisé
+- Clip entier (31 s, analysé à 7,5 img/s, image d'analyse 960×1707), sans calibration.
+- Ligne C1 : 36 passages comptés, tous dans le sens « éloignement » (34 voitures, 2 camions),
+  0 dans le sens « approche » (correct : tous les véhicules s'éloignent ; le détecteur OpenCV
+  en donnait 4 à 7). Exactitude du comptage NON encore mesurée : comptage manuel à faire.
+- Cadence de traitement : 12,75 img/s (1 caméra) ; latence image → résultat : 20,6 ms.
+- Périphérique d'inférence non relevé (messages de démarrage non conservés) : désormais
+  écrit dans la console et dans health.jsonl (champ `device`).

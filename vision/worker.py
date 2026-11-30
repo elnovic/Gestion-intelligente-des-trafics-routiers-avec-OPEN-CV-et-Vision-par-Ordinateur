@@ -150,6 +150,7 @@ class CameraWorker:
         d = h.to_dict()
         d["latency_ms"] = round(self._latency_ms, 1)
         d["calibration_version"] = self.calibration.version if self.calibration else None
+        d["device"] = getattr(self.detector, "device", "cpu")
         self.publisher.health(d)
         self._last_health_wall = time.time()
 
@@ -288,7 +289,8 @@ class CameraWorker:
                                                      self.source.effective_fps, (w, h))
             self._annot_writer.write(img)
         if self.show:
-            cv2.imshow(self.cid, img)
+            from .realdata.player import show
+            show(self.cid, img)
             cv2.waitKey(1)
 
     # -------------------------------------------------------------- boucle
