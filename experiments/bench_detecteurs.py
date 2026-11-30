@@ -22,6 +22,10 @@ VEHICULES = [2, 3, 5, 7]  # COCO : voiture, moto, bus, camion
 
 
 def lire_images(source, n):
+    est_url = str(source).lower().startswith(("http://", "https://", "rtsp://"))
+    if not est_url and not Path(source).is_file():
+        raise SystemExit(f"Fichier introuvable : {source}\n"
+                         "Vérifie le chemin (ex. : dir C:\\projets\\videos) ou passe une URL de flux.")
     cap = cv2.VideoCapture(source)
     images = []
     while len(images) < n:
