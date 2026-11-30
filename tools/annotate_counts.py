@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 
 from vision.config import load_camera_config
-from vision.realdata.player import KEYS_HELP, FramePlayer, put_lines
+from vision.realdata.player import KEYS_HELP, FramePlayer, put_lines, on_click, show
 
 POS = {ord("1"): "car", ord("2"): "motorcycle", ord("3"): "bus", ord("4"): "truck"}
 NEG = {ord("7"): "car", ord("8"): "motorcycle", ord("9"): "bus", ord("0"): "truck"}
@@ -55,7 +55,7 @@ def main():
                          "1-4 sens + (voiture moto bus camion)   7,8,9,0 sens -   u annuler", KEYS_HELP])
         if marks and pl.t - marks[-1][0] < 1.0:
             put_lines(view, [f"compté : {marks[-1][1]} {marks[-1][2]}"], (8, view.shape[0] - 12), (0, 255, 0))
-        cv2.imshow("comptage", view)
+        show("comptage", view)
         k = cv2.waitKey(pl.tick()) & 0xFF
         if k in POS:
             marks.append((pl.t, line.positive_label, POS[k]))

@@ -9,6 +9,7 @@ peu fiable sur certains formats).
 """
 from __future__ import annotations
 
+import os
 from collections import deque
 from typing import Optional, Tuple
 
@@ -101,12 +102,46 @@ class FramePlayer:
         return 30
 
 
+# Taille maximale des fenêtres (réglable si l'écran est plus petit ou plus grand)
+MAX_H = int(os.environ.get("TRAFIC_ECRAN_HAUTEUR", "880"))
+MAX_W = int(os.environ.get("TRAFIC_ECRAN_LARGEUR", "1500"))
+_scales: dict = {}
+
+
+def display_scale(img: np.ndarray) -> float:
+    h, w = img.shape[:2]
+    return min(1.0, MAX_H / h, MAX_W / w)
+
+
+def show(name: str, img: np.ndarray) -> None:
+    """Affiche l'image réduite pour tenir à l'écran ; les clics restent en coordonnées d'analyse."""
+    s = display_scale(img)
+    _scales[name] = s
+    if s < 1.0:
+        h, w = img.shape[:2]
+        img = cv2.resize(img, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
+    cv2.imshow(name, img)
+
+
+def on_click(name: str, callback) -> None:
+    """``callback(event, x, y)`` reçoit des coordonnées dans l'image d'analyse (non réduite)."""
+    cv2.namedWindow(name, cv2.WINDOW_AUTOSIZE)
+    cv2.setMouseCallback(name, lambda ev, x, y, flags, param: callback(
+        ev, round(x / _scales.get(name, 1.0), 1), round(y / _scales.get(name, 1.0), 1)))
+
+
 def put_lines(img: np.ndarray, lines, org=(8, 18), color=(255, 255, 255)) -> None:
-    x, y = org
-    for s in lines:
-        cv2.putText(img, s, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 0, 0), 3, cv2.LINE_AA)
-        cv2.putText(img, s, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)
-        y += 19
+    """Texte lisible après la réduction d'affichage (taille compensée)."""
+    f = 1.0 / display_scale(img)
+    fs, th, step = 0.48 * f, max(1, int(round(f))), int(19 * f)
+    x, y = int(org[0]), int(org[1])
+    h = img.shape[0]
+    if y + (len(lines) - 1) * step > h - 5:
+        y = h - 5 - (len(lines) - 1) * step
+    for t in lines:
+        cv2.putText(img, t, (x, y), cv2.FONT_HERSHEY_SIMPLEX, fs, (0, 0, 0), th + 2, cv2.LINE_AA)
+        cv2.putText(img, t, (x, y), cv2.FONT_HERSHEY_SIMPLEX, fs, color, th, cv2.LINE_AA)
+        y += step
 
 
 def first_frame(source: str, width: int = 960, at_s: float = 2.0) -> np.ndarray:

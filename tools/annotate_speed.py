@@ -21,7 +21,7 @@ import _bootstrap  # noqa: F401
 import cv2
 import numpy as np
 
-from vision.realdata.player import KEYS_HELP, FramePlayer, put_lines
+from vision.realdata.player import KEYS_HELP, FramePlayer, put_lines, on_click, show
 
 
 def main():
@@ -42,8 +42,7 @@ def main():
         if ev == cv2.EVENT_LBUTTONDOWN:
             clicks.append((float(x), float(y)))
 
-    cv2.namedWindow("vitesse")
-    cv2.setMouseCallback("vitesse", on_mouse)
+    on_click("vitesse", on_mouse)
     while True:
         idx, img = pl.frame
         view = img.copy()
@@ -76,7 +75,7 @@ def main():
                 "avancer jusqu'à B et cliquer le véhicule"))
         put_lines(view, [f"t = {pl.t:7.3f} s  image {idx}  {pl.fps:g} img/s  {len(rows)} véhicule(s)", msg,
                          "u annuler   " + KEYS_HELP])
-        cv2.imshow("vitesse", view)
+        show("vitesse", view)
         k = cv2.waitKey(pl.tick()) & 0xFF
         if k == ord("u"):
             if pending:

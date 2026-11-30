@@ -70,6 +70,7 @@ class YoloTracker(DetectorTracker):
         self.classes = [2, 3, 5, 7] + ([9] if cfg.detect_traffic_lights else [])
         self.devices = self._device_chain(cfg)
         self.device = self.devices[0]
+        self._announced = False
 
     @staticmethod
     def _device_chain(cfg: DetectorCfg) -> List[str]:
@@ -95,6 +96,9 @@ class YoloTracker(DetectorTracker):
         while True:
             try:
                 res = self._track(frame.image)
+                if not self._announced:
+                    self._announced = True
+                    log.warning("détection YOLO active : modèle %s, périphérique « %s »", self._path, self.device)
                 break
             except Exception as exc:   # repli automatique GPU -> CPU (D2)
                 idx = self.devices.index(self.device)

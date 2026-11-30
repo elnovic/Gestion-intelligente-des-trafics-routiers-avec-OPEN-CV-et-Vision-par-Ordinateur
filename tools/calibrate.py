@@ -21,7 +21,7 @@ import numpy as np
 
 from vision.config import load_camera_config
 from vision.geometry.calibration import CalibrationError, CalibrationStore, GroundCalibration
-from vision.realdata.player import first_frame, put_lines
+from vision.realdata.player import first_frame, put_lines, on_click, show
 
 
 def main():
@@ -40,8 +40,7 @@ def main():
         if ev == cv2.EVENT_LBUTTONDOWN:
             state["pending"] = (float(x), float(y))
 
-    cv2.namedWindow("calibration")
-    cv2.setMouseCallback("calibration", on_mouse)
+    on_click("calibration", on_mouse)
     cal = None
     while True:
         img = img0.copy()
@@ -52,13 +51,13 @@ def main():
         put_lines(img, [f"{sum(not p[4] for p in pts)} pts calibration, {sum(p[4] for p in pts)} controle"
                         f"   k: prochain clic = controle ({'OUI' if state['control'] else 'non'})",
                         "c calculer  s enregistrer  u annuler  q quitter"], (8, img.shape[0] - 30))
-        cv2.imshow("calibration", img)
+        show("calibration", img)
         k = cv2.waitKey(30) & 0xFF
         if state["pending"]:
             x, y = state["pending"]
             state["pending"] = None
             cv2.circle(img, (int(x), int(y)), 5, (0, 255, 0), -1)
-            cv2.imshow("calibration", img)
+            show("calibration", img)
             cv2.waitKey(1)
             raw = input(f"point ({x:.0f},{y:.0f}) : coordonnées au sol « X Y » en mètres (vide = annuler) : ")
             try:
@@ -90,7 +89,7 @@ def main():
                 print("Aucun point de contrôle : l'erreur réelle n'est pas mesurée.")
             for w in cal.warnings:
                 print("  -", w)
-            cv2.imshow("vue de dessus (les voies doivent etre droites et paralleles)", cal.birdseye(img0, 10.0))
+            show("vue de dessus (les voies doivent etre droites et paralleles)", cal.birdseye(img0, 10.0))
         elif k == ord("s"):
             if cal is None:
                 print("calculer d'abord (c)")

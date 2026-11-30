@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 import yaml
 
-from vision.realdata.player import first_frame, put_lines
+from vision.realdata.player import first_frame, put_lines, on_click, show
 
 COLORS = {"lanes": (255, 200, 0), "lines": (0, 255, 255), "no_stopping_zones": (0, 0, 255),
           "traffic_lights": (0, 165, 255)}
@@ -51,8 +51,7 @@ def main():
         if ev == cv2.EVENT_LBUTTONDOWN and state["mode"]:
             state["pts"].append([float(x), float(y)])
 
-    cv2.namedWindow("zones", cv2.WINDOW_AUTOSIZE)
-    cv2.setMouseCallback("zones", on_mouse)
+    on_click("zones", on_mouse)
 
     def finish(kind, item):
         cfg[kind].append(item)
@@ -90,7 +89,7 @@ def main():
         put_lines(img, [f"mode : {state['mode'] or '-'}  (v voie, c ligne, z zone, f feu, a ligne d'arret, "
                         "u annuler, s enregistrer, q quitter)", "Entree : fermer le polygone"],
                   (8, img.shape[0] - 30))
-        cv2.imshow("zones", img)
+        show("zones", img)
         k = cv2.waitKey(30) & 0xFF
         m, pts = state["mode"], state["pts"]
         if k in (ord("v"), ord("c"), ord("z"), ord("f"), ord("a")):
