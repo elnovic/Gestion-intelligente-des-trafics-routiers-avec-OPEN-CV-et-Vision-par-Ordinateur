@@ -25,7 +25,9 @@ tableau de bord temps réel.
 ```
 docs/
   architecture.md          décisions d'architecture et couche sources
-  conception/              diagrammes UML (sources .puml / .dot + images)
+  conception/              diagrammes UML
+    01_cas_utilisation/    diagramme de cas d'utilisation
+    02_sequences/          descriptions détaillées + diagrammes de séquence
 experiments/
   bench_detecteurs.py      banc d'essai YOLO26 : PyTorch vs OpenVINO (CPU / iGPU)
 prototype/                 prototype de validation (étape 1), conservé comme référence
