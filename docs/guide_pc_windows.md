@@ -100,9 +100,9 @@ référence :
 python tools\annotate_counts.py --config configs\cameras\pexels_16922592.yaml --video data\clips\pexels_16922592\pexels_16922592_stab.mp4 --line C1 --annotateur Elnovic
 ```
 
-Les fenêtres sont réduites automatiquement pour tenir à l'écran (880 px de haut par défaut) ;
-les clics restent dans les coordonnées d'analyse. Écran plus petit ou plus grand :
-`$env:TRAFIC_ECRAN_HAUTEUR = "700"` avant de lancer l'outil.
+Les fenêtres sont réduites automatiquement pour tenir à l'écran (80 % de sa hauteur réelle,
+mise à l'échelle Windows neutralisée) et placées en haut à gauche ; les clics restent dans les
+coordonnées d'analyse. Pour forcer une taille : `$env:TRAFIC_ECRAN_HAUTEUR = "700"`.
 
 ## Étape 4 — Trouver des caméras 511 et enregistrer des clips réels
 
