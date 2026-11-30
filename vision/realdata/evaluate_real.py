@@ -126,6 +126,10 @@ def evaluate_clip(clip: Clip, out_dir: Path, backend: Optional[str] = None) -> d
             res["missing"].append(f"ligne {gt.line_id} absente de la fiche caméra")
         res["counting"] = counting_metrics(gt.crossings, sysc, tol_s=1.5)
         res["counting"]["window_s"] = [gt.t_start, gt.t_end]
+        n_gt, n_sys = len(gt.crossings), len(sysc)
+        if n_gt == 0 or n_sys > 2 * n_gt + 5 or n_gt > 2 * n_sys + 5:
+            res["counting"]["warning"] = (f"écart anormal ({n_sys} comptés par le système, {n_gt} à la main) : "
+                                          "vérifier que le comptage manuel est complet avant d'interpréter")
         res["counting"]["line"] = gt.line_id
     else:
         res["missing"].append("comptage manuel")
@@ -258,7 +262,8 @@ def evaluate_manifest(manifest: str, split: str, out: str, backend: Optional[str
         if "speed" in r:
             r["speed"].pop("_errors", None)
     (out_dir / "rapport.json").write_text(json.dumps(clean, indent=1, ensure_ascii=False), encoding="utf-8")
-    (out_dir / "rapport.md").write_text(to_markdown(clean), encoding="utf-8")
+    # utf-8-sig : accents lisibles dans PowerShell 5 (Get-Content) et Excel sous Windows
+    (out_dir / "rapport.md").write_text(to_markdown(clean), encoding="utf-8-sig")
     print(f"Rapport : {out_dir / 'rapport.md'}")
     return clean
 
@@ -309,6 +314,10 @@ def to_markdown(r: dict) -> str:
                  f"{c['date']} {c['heure']} | {c['duration_s']} s | {c['backend']} {c['model']} | {cnt_s} | {sp_s} | "
                  f"{ru_s} | {det['mAP50_vehicle'] if det and det['mAP50_vehicle'] is not None else '—'} | "
                  f"{c['tracking']['IDF1'] if c.get('tracking') else '—'} |")
+    for c in r["clips"]:
+        w = (c.get("counting") or {}).get("warning")
+        if w:
+            L += ["", f"> **Attention ({c['clip_id']})** : {w}."]
     L += ["", "## Non mesuré", ""]
     for c in r["clips"]:
         if c["missing"]:
