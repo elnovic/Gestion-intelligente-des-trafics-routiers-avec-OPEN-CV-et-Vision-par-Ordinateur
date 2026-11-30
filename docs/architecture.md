@@ -29,7 +29,7 @@ Services — Docker
 | D4 | Bus d'événements Redis | Découplage entre moteur vision et services |
 | D5 | PostgreSQL + TimescaleDB | Séries temporelles + requêtes SQL, écritures concurrentes |
 | D6 | Lecture de plaques à la demande, sur infraction et si la source est nette | Économie de calcul, minimisation des données (RGPD) |
-| D7 | Vie privée dès la conception : floutage avant stockage, plaques en empreinte HMAC | Conformité CNIL / RGPD |
+| D7 | Vie privée dès la conception : floutage avant stockage ; plaques stockées en empreinte HMAC (recherche) + texte chiffré AES-GCM (lecture par rôles autorisés, accès journalisés, purge automatique) | Conformité CNIL / RGPD ; voir [vue 2](conception/02_sequences/README.md) |
 | D8 | Moteur vision en natif, services dans Docker | Accès direct de OpenVINO à l'iGPU Intel sous Windows |
 
 ## Couche sources
