@@ -70,6 +70,7 @@ class VideoSource:
         self._step = 1
         self._attempts = 0
         self._t0 = self.clock()
+        self._last_retrieve = -1e9
 
     # ------------------------------------------------------------------ états
     def _set_state(self, st: SourceState, detail: str = "") -> None:
@@ -152,7 +153,20 @@ class VideoSource:
             if self._cap is None:
                 if not self._reconnect():
                     continue
-            ok, img = self._cap.read()
+            ok = self._cap.grab()
+            img = None
+            if ok:
+                now = self.clock()
+                # D3 : seule l'image la plus récente sert ; on ne convertit qu'au rythme visé
+                if now - self._last_retrieve >= 0.9 / self.cfg.target_fps:
+                    ok, img = self._cap.retrieve()
+                    if ok:
+                        self._last_retrieve = now
+                else:
+                    self._raw_index += 1
+                    if self.kind == "file":
+                        time.sleep(1.0 / self._src_fps)
+                    continue
             if not ok or img is None:
                 fails += 1
                 if self.kind == "file":
@@ -190,12 +204,14 @@ class VideoSource:
         if self._cap is None or self.state in (SourceState.ENDED, SourceState.STOPPED, SourceState.OFFLINE):
             return None
         img = None
-        for _ in range(self._step):
-            ok, im = self._cap.read()
+        for k in range(self._step):
+            last = k == self._step - 1
+            # images sautées : grab() seul (pas de conversion en image BGR, ~1,5x plus rapide)
+            ok, im = self._cap.read() if last else (self._cap.grab(), None)
             if not ok:
                 if self.cfg.loop:
                     self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                    ok, im = self._cap.read()
+                    ok, im = self._cap.read() if last else (self._cap.grab(), None)
                 if not ok:
                     self._set_state(SourceState.ENDED)
                     return None

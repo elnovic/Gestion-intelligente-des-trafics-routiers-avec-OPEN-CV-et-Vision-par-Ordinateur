@@ -46,3 +46,21 @@ def test_light_colors():
         cv2.circle(img, (15, 30), 9, bgr, -1)
         assert classify_light(img) == color
     assert classify_light(np.full((60, 30, 3), 30, np.uint8)) == "unknown"
+
+
+def test_fast_mode_frames_identical_with_grab(tmp_path):
+    """Sauter les images avec grab() ne change pas les images analysées (reproductibilité)."""
+    from vision.config import SourceCfg
+    from vision.sources.video_source import VideoSource
+    p = str(tmp_path / "v.avi")
+    w = cv2.VideoWriter(p, cv2.VideoWriter_fourcc(*"MJPG"), 20, (64, 48))
+    for i in range(40):
+        w.write(np.full((48, 64, 3), i * 6, np.uint8))
+    w.release()
+    src = VideoSource("t", SourceCfg(uri=p, kind="file", mode="fast", target_fps=5), 64).start()
+    means, times = [], []
+    while (f := src.read()) is not None:
+        means.append(round(float(f.image.mean())))
+        times.append(round(f.t, 3))
+    assert times[:3] == [0.15, 0.35, 0.55] and len(times) == 10
+    assert all(abs(m - ((i + 1) * 4 - 1) * 6) <= 3 for i, m in enumerate(means))

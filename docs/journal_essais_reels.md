@@ -112,3 +112,15 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
 - 960 px : aucun gain sur ce clip pour une vitesse divisée par ~2,2 → écarté pour l'instant.
 - 15 contre 7,5 img/s : 1 véhicule d'écart sur 40, non significatif ; à trancher sur des clips
   plus longs et selon le coût mesuré avec 4 caméras simultanées (`bench`).
+
+## 30/11/2026 — Comptage C2 contre la référence « arrière » (Claude) et banc 4 caméras
+- C2 (15 img/s, filtre) : 38/40, 0 en trop. Oubliés : la moto (22,2 s, jamais détectée : seule
+  vraie erreur) et la dernière voiture (30,95 s, franchissement dans les dernières images du clip
+  à 31,0 s : artefact de fin de vidéo). Soit 1 erreur réelle sur 39 véhicules comptables.
+- Banc, 4 caméras simultanées, 300 s, clip stabilisé 1080×1920 à 30 img/s, secteur :
+  7,5 img/s visées → 7,40 à 7,59 par caméra (30,1 au total) ; 15 visées → 11,98 à 12,18 (48,3).
+- Lecture : à 7,5 img/s analysées, chaque caméra décode 30 img/s de 1080×1920 (le temps réel du
+  clip). Le débit mesuré est limité par le DÉCODAGE vidéo, pas par YOLO : il n'est pas
+  représentatif des flux 511 (320 à 480 px de haut). À refaire sur des clips 511.
+- Optimisation : images non analysées sautées avec grab() (sans conversion) : lecture 1,5×
+  plus rapide sur ce clip (409 contre 273 img/s, environnement de développement, 2 cœurs).
