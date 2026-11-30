@@ -21,3 +21,15 @@ def test_valid_config():
 def test_invalid_configs(bad):
     with pytest.raises(Exception):
         CameraConfig.model_validate(camera_dict(**bad))
+
+
+def test_overrides_for_variants(tmp_path):
+    import yaml
+    from conftest import camera_dict
+    from vision.config import load_camera_config
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(camera_dict()))
+    cfg = load_camera_config(p, ["source.target_fps=15", "lines.0.points=[[0,150],[100,150]]"])
+    assert cfg.source.target_fps == 15 and cfg.lines[0].points[0] == (0.0, 150.0)
+    with pytest.raises(ValueError):
+        load_camera_config(p, ["source.target_fps=99"])     # valeur hors bornes : refusée

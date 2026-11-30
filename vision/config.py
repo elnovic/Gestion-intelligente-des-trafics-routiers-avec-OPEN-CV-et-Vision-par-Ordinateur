@@ -261,11 +261,32 @@ class CameraConfig(_Strict):
         return Path(self.calibration_dir) / self.camera_id
 
 
-def load_camera_config(path: str | Path) -> CameraConfig:
+def apply_overrides(data: dict, overrides) -> dict:
+    """Applique des réglages « chemin.pointé=valeur » (valeur lue en YAML), ex. ``source.target_fps=15``
+    ou ``lines.0.points=[[0,1150],[700,1150]]``. Sert aux essais de variantes sans modifier la fiche."""
+    for item in overrides or []:
+        key, _, raw = item.partition("=")
+        if not _:
+            raise ValueError(f"réglage invalide « {item} » (attendu : chemin=valeur)")
+        value = yaml.safe_load(raw)
+        parts = key.strip().split(".")
+        node = data
+        for p in parts[:-1]:
+            node = node[int(p)] if isinstance(node, list) else node.setdefault(p, {})
+        last = parts[-1]
+        if isinstance(node, list):
+            node[int(last)] = value
+        else:
+            node[last] = value
+    return data
+
+
+def load_camera_config(path: str | Path, overrides=None) -> CameraConfig:
     """Charge et valide une fiche caméra ; lève une erreur explicite dès le chargement."""
     path = Path(path)
     with path.open("r", encoding="utf-8") as fh:
         data = yaml.safe_load(fh) or {}
+    data = apply_overrides(data, overrides)
     try:
         return CameraConfig.model_validate(data)
     except Exception as exc:  # message lisible pour l'administrateur

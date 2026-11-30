@@ -43,3 +43,16 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
 - Cadence de traitement : 12,75 img/s (1 caméra) ; latence image → résultat : 20,6 ms.
 - Périphérique d'inférence non relevé (messages de démarrage non conservés) : désormais
   écrit dans la console et dans health.jsonl (champ `device`).
+
+## 30/11/2026 — PREMIÈRE MESURE : comptage sur le clip Pexels n° 16922592 (réglage)
+- Conditions : clip stabilisé, 31 s, jour, soleil ; YOLO26n OpenVINO 640 px sur `xpu` (GPU.0),
+  analyse à 7,5 img/s, ligne C1 à y = 1250 (image d'analyse 960×1707).
+- Référence : comptage manuel complet par Elnovic (40 véhicules, sens « éloignement »).
+- Résultat : 37 comptés / 40 → exactitude 0,925 ; précision 1,0 (aucun faux comptage) ;
+  rappel 0,925 ; catégorie correcte 94,6 % des passages appariés. Cadence 15,4 img/s.
+- Erreurs : 3 véhicules manqués (22,2 s, 28,9 s, 30,5 s). Observation visuelle : le cadre
+  apparaît APRÈS la ligne, quand plusieurs véhicules entrent ensemble par le bas de l'image
+  (occultation partielle → détection retardée ; ligne trop proche du bord d'entrée).
+- Limite : 40 véhicules, un seul clip de réglage : chiffre très imprécis, non concluant
+  vis-à-vis de l'objectif (≥ 0,95).
+- Variantes à tester (option --set) : ligne plus haute ; analyse à 15 img/s ; les deux.

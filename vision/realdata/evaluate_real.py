@@ -82,8 +82,8 @@ def speed_eval(refs: List[dict], tracks, max_px: float = 60.0) -> dict:
             "_errors": err, "rows": [{k: v for k, v in x.items() if k != "xy"} for x in rows]}
 
 
-def evaluate_clip(clip: Clip, out_dir: Path, backend: Optional[str] = None) -> dict:
-    cfg = load_camera_config(clip.path("config"))
+def evaluate_clip(clip: Clip, out_dir: Path, backend: Optional[str] = None, overrides=None) -> dict:
+    cfg = load_camera_config(clip.path("config"), overrides)
     cfg.source.uri = str(clip.path("video"))
     cfg.source.kind, cfg.source.mode, cfg.source.loop = "file", "fast", False
     cfg.publish.jsonl_dir = str(out_dir / "publication")
@@ -239,7 +239,7 @@ def aggregate(results: List[dict]) -> dict:
 
 
 def evaluate_manifest(manifest: str, split: str, out: str, backend: Optional[str] = None,
-                      only: Optional[List[str]] = None) -> dict:
+                      only: Optional[List[str]] = None, overrides=None, label: str = "") -> dict:
     clips = read_manifest(manifest)
     problems = check_manifest(clips)
     if problems:
@@ -247,14 +247,15 @@ def evaluate_manifest(manifest: str, split: str, out: str, backend: Optional[str
     sel = [c for c in clips if c.split == split and (not only or c.clip_id in only)]
     if not sel:
         raise ValueError(f"aucun clip dans l'ensemble « {split} »")
-    out_dir = Path(out) / f"{split}_{datetime.now():%Y%m%d_%H%M}"
+    tag = f"_{label}" if label else ""
+    out_dir = Path(out) / f"{split}_{datetime.now():%Y%m%d_%H%M%S}{tag}"
     out_dir.mkdir(parents=True, exist_ok=True)
     results = []
     for c in sel:
         print(f"[{len(results) + 1}/{len(sel)}] {c.clip_id} ({c.camera_id}, {c.condition})", flush=True)
-        results.append(evaluate_clip(c, out_dir / c.clip_id, backend))
+        results.append(evaluate_clip(c, out_dir / c.clip_id, backend, overrides))
     rep = {"split": split, "manifest": str(manifest), "date": datetime.now().isoformat(timespec="seconds"),
-           "git": _git_rev(), "clips": results, "aggregate": aggregate(results)}
+           "git": _git_rev(), "variant": label or None, "overrides": list(overrides or []), "clips": results, "aggregate": aggregate(results)}
     clean = json.loads(json.dumps(rep, default=str))
     for r in clean["clips"]:
         for k in ("_det_gt", "_det_pred"):
@@ -277,6 +278,9 @@ LABELS = {"mAP50": "Détection mAP@50", "IDF1": "Suivi IDF1", "count_day": "Comp
 def to_markdown(r: dict) -> str:
     L = [f"# Évaluation sur données réelles — ensemble « {r['split']} »", "",
          f"Date : {r['date']} · commit `{r['git']}` · manifeste `{r['manifest']}`", "",
+         (f"Variante : **{r.get('variant') or 'sans nom'}** — réglages modifiés : "
+          + ", ".join(f"`{o}`" for o in r["overrides"]) + "\n") if r.get("overrides") else
+         "Réglages : ceux des fiches caméras, sans modification.\n",
          "Tous les chiffres ci-dessous proviennent de vidéos réelles listées dans le tableau des clips. "
          "« — » signifie : non mesuré (pas de vérité terrain), et non pas zéro.", "",
          "## Indicateurs (tableau 6)", "", "| Indicateur | Valeur | Objectif | Atteint | Base de mesure |",
