@@ -3,6 +3,7 @@
 Commandes :
   run        analyser une ou plusieurs caméras (un processus par caméra)
   collect    enregistrer des clips réels d'un flux 511 (ffmpeg, sans réencodage)
+  tfl        caméras de Londres (TfL JamCams) : lister, collecter des extraits réels
   manifest   créer / vérifier le manifeste des clips réels (découpage par caméra)
   evaluate   mesurer les indicateurs sur les clips RÉELS annotés (reglage ou test)
   stabilize  stabiliser une vidéo filmée par une caméra qui bouge (prétraitement)
@@ -81,6 +82,21 @@ def cmd_stabilize(a):
         print(f"mouvement résiduel : moyenne {np.mean(res):.1f} px, max {np.max(res):.1f} px "
               f"(image de {r['taille_sortie'][0]} px de large) ; journal : {log}")
     print(f"vidéo stabilisée : {out}  -> à signaler dans la colonne notes du manifeste")
+
+
+def cmd_tfl(a):
+    from .realdata import tfl
+    if a.action == "list":
+        cams = tfl.list_jamcams()
+        q = (a.search or "").lower()
+        sel = [c for c in cams if c.available and c.video_url and (q in c.name.lower() or q in c.view.lower())]
+        for c in sel[: a.limit]:
+            print(f"{c.id.replace('JamCams_', ''):>12}  {c.name[:45]:45}  vue : {c.view[:40]}")
+        print(f"{len(sel)} caméra(s) disponible(s) sur {len(cams)} ({tfl.ATTRIBUTION})")
+        return
+    ids = [x.strip() for x in a.cameras.split(",") if x.strip()]
+    paths = tfl.collect(ids, every_s=a.every, rounds=a.rounds, out_dir=a.out)
+    print(f"{len(paths)} extrait(s) enregistré(s) ; catalogue : {a.out}/catalogue.csv")
 
 
 def cmd_manifest(a):
@@ -234,6 +250,16 @@ def main(argv=None):
     s.add_argument("--width", type=int, default=1080, help="largeur de la vidéo produite")
     s.add_argument("--ref-time", type=float, default=0.0, help="instant de l'image de référence (s)")
     s.set_defaults(func=cmd_stabilize)
+
+    s = sub.add_parser("tfl")
+    s.add_argument("action", choices=["list", "collect"])
+    s.add_argument("--search", help="filtrer par nom de rue ou de vue (list)")
+    s.add_argument("--limit", type=int, default=60)
+    s.add_argument("--cameras", default="", help="identifiants séparés par des virgules, ex. 00001.07450")
+    s.add_argument("--every", type=float, default=300, help="intervalle entre deux passages (s)")
+    s.add_argument("--rounds", type=int, default=12, help="nombre de passages")
+    s.add_argument("--out", default="data/clips")
+    s.set_defaults(func=cmd_tfl)
 
     s = sub.add_parser("manifest")
     s.add_argument("action", choices=["init", "check"])

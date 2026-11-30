@@ -104,3 +104,17 @@ def test_optimal_matching_beats_greedy():
     sys_ = [{"t": 10.5, "direction_label": "e"}, {"t": 11.4, "direction_label": "e"}]
     # au plus proche, 10.0 prendrait 10.5 puis 10.6 n'aurait plus que 11.4 (> 0,85 s) : 1 seul appariement
     assert len(match_crossings(gt, sys_, 0.85)) == 2
+
+
+def test_tfl_parse_and_stub(tmp_path):
+    from vision.realdata.tfl import parse_jamcams, write_config_stub
+    from vision.config import load_camera_config
+    payload = [{"id": "JamCams_00001.07450", "commonName": "Piccadilly Circus", "lat": 51.5096, "lon": -0.13484,
+                "additionalProperties": [
+                    {"key": "available", "value": "true"},
+                    {"key": "videoUrl", "value": "https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/00001.07450.mp4"},
+                    {"key": "view", "value": "Piccadilly Circus"}]}]
+    cam = parse_jamcams(payload)[0]
+    assert cam.camera_id == "tfl_00001_07450" and cam.available and cam.video_url.endswith(".mp4")
+    cfg = load_camera_config(write_config_stub(cam, tmp_path))
+    assert cfg.camera_id == "tfl_00001_07450"
