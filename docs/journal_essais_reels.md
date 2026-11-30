@@ -88,3 +88,15 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
   erreur d'appariement, à vérifier).
 - Corrections de l'évaluation : appariement optimal (hongrois) au lieu du plus proche ;
   passages franchis mais non confirmés comptés à la fin du flux.
+
+## 30/11/2026 — Cause des comptages en trop : cadres imbriqués sur les véhicules longs
+- Passages du système (variante C, 15 img/s) : à 16,98 s, deux passages « truck » au MÊME
+  instant (pistes 243 et 272) puis un troisième à 17,05 s (piste 288), pour un seul camion
+  porteur (+ une voiture) ; entre 24,9 et 25,9 s, trois passages « car » (394, 406, 400) pour
+  un seul camion-citerne coupé par le bord gauche de l'image.
+- Cause : un même véhicule long reçoit plusieurs cadres (cabine / ensemble, parties visibles) ;
+  le NMS de YOLO (IoU 0,5, par catégorie) garde un petit cadre inclus dans un grand, et un
+  « truck » et un « car » superposés.
+- Correction (réglable dans la fiche) : NMS sans distinction de catégorie ; suppression des
+  cadres contenus à ≥ 80 % dans un cadre plus grand, appliquée AVANT le suivi.
+- Même résultat avec les deux références (Elnovic, Claude) : les erreurs viennent du système.
