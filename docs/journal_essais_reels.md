@@ -100,3 +100,15 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
 - Correction (réglable dans la fiche) : NMS sans distinction de catégorie ; suppression des
   cadres contenus à ≥ 80 % dans un cadre plus grand, appliquée AVANT le suivi.
 - Même résultat avec les deux références (Elnovic, Claude) : les erreurs viennent du système.
+
+## 30/11/2026 — Avec le filtre des cadres imbriqués (référence Elnovic, 40 véhicules)
+| Variante | Comptés | Oubliés (t, réf. Elnovic) | En trop | img/s traitées (1 caméra) |
+|---|---|---|---|---|
+| A2 : 7,5 img/s, 640 px | 37 | 18,59 / 27,56 / 30,0 | 0 | 15,91 |
+| C2 : 15 img/s, 640 px | 38 | 18,59 / 30,0 | 0 | 21,77 |
+| E : 15 img/s, 960 px | 38 | 18,59 / 30,0 | 0 | 9,76 |
+- Démarrage : « cadres imbriqués >= 0.80 supprimés (avant le suivi) » : filtre actif avant ByteTrack.
+- Plus aucun comptage en trop : précision 1,0 dans les trois variantes.
+- 960 px : aucun gain sur ce clip pour une vitesse divisée par ~2,2 → écarté pour l'instant.
+- 15 contre 7,5 img/s : 1 véhicule d'écart sur 40, non significatif ; à trancher sur des clips
+  plus longs et selon le coût mesuré avec 4 caméras simultanées (`bench`).

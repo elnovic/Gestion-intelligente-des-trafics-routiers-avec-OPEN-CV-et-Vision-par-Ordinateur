@@ -119,7 +119,8 @@ def cmd_evaluate(a):
 
 def cmd_bench(a):
     from .evaluation.bench import bench
-    print(json.dumps(bench(a.config, a.cameras, a.seconds, a.backend), indent=2, ensure_ascii=False))
+    print(json.dumps(bench(a.config, a.cameras, a.seconds, a.backend, overrides=a.set), indent=2,
+                     ensure_ascii=False))
 
 
 def cmd_web(a):
@@ -256,6 +257,7 @@ def main(argv=None):
     s.add_argument("--cameras", type=int, default=4)
     s.add_argument("--seconds", type=float, default=60.0)
     s.add_argument("--backend", choices=["yolo", "opencv"])
+    s.add_argument("--set", action="append", default=[], metavar="CHEMIN=VALEUR")
     s.set_defaults(func=cmd_bench)
 
     s = sub.add_parser("web")

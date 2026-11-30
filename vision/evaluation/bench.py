@@ -12,12 +12,13 @@ import time
 from typing import Optional
 
 
-def _bench_proc(config_path: str, seconds: float, warmup: float, backend: Optional[str], idx: int, q) -> None:
+def _bench_proc(config_path: str, seconds: float, warmup: float, backend: Optional[str], idx: int, q,
+                overrides=None) -> None:
     import logging
     logging.disable(logging.WARNING)
     from ..config import load_camera_config
     from ..worker import CameraWorker
-    cfg = load_camera_config(config_path)
+    cfg = load_camera_config(config_path, overrides)
     tmp = tempfile.mkdtemp(prefix=f"bench{idx}_")
     cfg.camera_id = f"{cfg.camera_id}_b{idx}"
     cfg.source.mode, cfg.source.loop = "fast", True
@@ -48,10 +49,10 @@ def _bench_proc(config_path: str, seconds: float, warmup: float, backend: Option
 
 
 def bench(config_path: str, cameras: int = 4, seconds: float = 60.0, backend: Optional[str] = None,
-          warmup: float = 10.0) -> dict:
+          warmup: float = 10.0, overrides=None) -> dict:
     ctx = mp.get_context("spawn")
     q = ctx.Queue()
-    procs = [ctx.Process(target=_bench_proc, args=(config_path, seconds, warmup, backend, i, q))
+    procs = [ctx.Process(target=_bench_proc, args=(config_path, seconds, warmup, backend, i, q, list(overrides or [])))
              for i in range(cameras)]
     for p in procs:
         p.start()
@@ -59,6 +60,13 @@ def bench(config_path: str, cameras: int = 4, seconds: float = 60.0, backend: Op
     for p in procs:
         p.join()
     fps = [r["fps"] for r in res]
-    return {"cameras": cameras, "per_camera": sorted(res, key=lambda r: r["camera"]),
+    target = None
+    try:
+        from ..config import load_camera_config
+        target = load_camera_config(config_path, overrides).source.target_fps
+    except Exception:
+        pass
+    return {"cameras": cameras, "overrides": list(overrides or []), "target_fps": target,
+            "keeps_up": (min(fps) >= target) if target else None, "per_camera": sorted(res, key=lambda r: r["camera"]),
             "min_fps": min(fps), "total_fps": round(sum(fps), 2),
             "objective_met": min(fps) >= 5.0, "objective": ">= 5 images/s par caméra (BNF1)"}
