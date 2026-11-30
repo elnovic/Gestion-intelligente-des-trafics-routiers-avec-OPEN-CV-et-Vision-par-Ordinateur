@@ -131,6 +131,21 @@ coordonnées d'analyse. Pour forcer une taille : `$env:TRAFIC_ECRAN_HAUTEUR = "7
 **Vérification :** au moins 2 heures de clips, sur au moins 5 caméras, dont au moins
 30 min de nuit.
 
+## Étape 4 bis — Caméras de Londres (TfL JamCams), accessibles hors des États-Unis
+
+Le site 511WI bloque les connexions hors des États-Unis ; 511NY et 511GA s'ouvrent mais
+demandent une clé (approbation par e-mail). Les caméras de Londres sont en open data :
+extraits d'environ 10 s (352×288, 25 img/s) renouvelés toutes les quelques minutes
+(vérifié le 30/11 : extrait modifié 6 min avant le téléchargement).
+
+```powershell
+python -m vision tfl list --search "rd"              # liste des caméras disponibles
+python -m vision tfl collect --cameras 00001.07450,00001.02151 --every 300 --rounds 12
+```
+Un passage toutes les 5 min pendant 1 h : 12 extraits par caméra, rangés dans
+`data\clips\tfl_<id>\` et ajoutés au catalogue ; une fiche caméra de départ est créée dans
+`configs\cameras\`. Mention obligatoire dans le mémoire : « Powered by TfL Open Data ».
+
 ## Étape 5 — Configurer chaque caméra sur ses vraies images
 
 Pour chaque caméra retenue :

@@ -136,9 +136,11 @@ def _screen_limits() -> tuple:
 
 
 def display_scale(img: np.ndarray) -> float:
+    """Réduit les grandes images ; agrandit les très petites (ex. 352x288 des caméras TfL) jusqu'à 2,5x."""
     max_w, max_h = _screen_limits()
     h, w = img.shape[:2]
-    return min(1.0, max_h / h, max_w / w)
+    fit = min(max_h / h, max_w / w)
+    return min(fit, 2.5) if h < 500 else min(1.0, fit)
 
 
 def show(name: str, img: np.ndarray) -> None:
@@ -149,9 +151,10 @@ def show(name: str, img: np.ndarray) -> None:
         _scales_shown.add(name)
         cv2.namedWindow(name, cv2.WINDOW_AUTOSIZE)
         cv2.moveWindow(name, 0, 0)
-    if s < 1.0:
+    if s != 1.0:
         h, w = img.shape[:2]
-        img = cv2.resize(img, (int(w * s), int(h * s)), interpolation=cv2.INTER_AREA)
+        img = cv2.resize(img, (int(w * s), int(h * s)),
+                         interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR)
     cv2.imshow(name, img)
 
 

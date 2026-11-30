@@ -124,3 +124,11 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
   représentatif des flux 511 (320 à 480 px de haut). À refaire sur des clips 511.
 - Optimisation : images non analysées sautées avec grab() (sans conversion) : lecture 1,5×
   plus rapide sur ce clip (409 contre 273 img/s, environnement de développement, 2 cœurs).
+
+## 30/11/2026 — Banc 4 caméras après optimisation de la lecture ; sources réelles accessibles
+- Banc (clip Pexels 1080×1920 à 30 img/s, 4 caméras, 300 s, secteur), 7,5 img/s visées :
+  11,68 à 11,92 img/s par caméra (47,4 au total), contre 7,40 à 7,59 avant (×1,57) : cadence tenue.
+- Sources : 511wi.gov bloque les connexions hors des États-Unis (erreur 403 CloudFront) ;
+  511ny.org et 511ga.org accessibles (clé 511GA demandée, en attente d'approbation) ; les URL
+  de flux de la documentation sont périmées. TfL JamCams (Londres) accessible : extrait de
+  Piccadilly Circus modifié à 23:38:40 GMT, 352×288, 25 img/s, 260 images (10,4 s).
