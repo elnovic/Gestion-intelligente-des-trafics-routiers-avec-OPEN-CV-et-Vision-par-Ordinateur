@@ -96,3 +96,11 @@ def test_manifest_extra_semicolon_gives_clear_error(tmp_path):
                  encoding="utf-8")
     with pytest.raises(ValueError, match="ligne 2"):
         read_manifest(p)
+
+
+def test_optimal_matching_beats_greedy():
+    from vision.evaluation.metrics import match_crossings
+    gt = [{"t": 10.0, "direction": "e"}, {"t": 10.6, "direction": "e"}]
+    sys_ = [{"t": 10.5, "direction_label": "e"}, {"t": 11.4, "direction_label": "e"}]
+    # au plus proche, 10.0 prendrait 10.5 puis 10.6 n'aurait plus que 11.4 (> 0,85 s) : 1 seul appariement
+    assert len(match_crossings(gt, sys_, 0.85)) == 2

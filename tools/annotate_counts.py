@@ -4,8 +4,9 @@
            --line C1 [--debut 0] [--fin 600] [--annotateur Reine]
 
 Cliquer d'abord une fois dans l'image (sinon les touches vont à PowerShell). La ligne de
-comptage de la fiche est affichée. Quand un véhicule la franchit (son point le plus bas,
-sous la carrosserie, comme le moteur), appuyer sur (lettres : valables en AZERTY et QWERTY) :
+comptage de la fiche est affichée. Appuyer quand le BAS du véhicule (le point de la
+carrosserie le plus bas dans l'image, comme le moteur) franchit la ligne : pour un véhicule
+qui s'éloigne, c'est son ARRIÈRE, pas son avant. Touches (lettres : valables en AZERTY et QWERTY) :
    v voiture   m moto   b bus   c camion          -> sens - (libellé negative_label)
    V voiture   M moto   B bus   C camion (Maj)    -> sens + (libellé positive_label)
    u annuler le dernier     espace lecture/pause   n / p image suivante / précédente
@@ -46,6 +47,7 @@ def main():
     out = Path(a.out or Path(a.video).with_name(Path(a.video).stem + "_comptage.csv"))
     marks = []
     print("Cliquer une fois dans l'image, puis espace pour lancer la lecture.")
+    print("Appuyer quand le BAS du véhicule franchit la ligne (l'ARRIÈRE d'un véhicule qui s'éloigne).")
     while True:
         idx, img = pl.frame
         view = img.copy()

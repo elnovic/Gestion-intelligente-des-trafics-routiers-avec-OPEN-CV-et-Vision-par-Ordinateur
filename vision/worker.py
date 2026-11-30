@@ -321,6 +321,9 @@ class CameraWorker:
         return self.events
 
     def close(self) -> None:
+        if self.source.finished:        # fin de vidéo : passages franchis mais non encore confirmés
+            for c in self.counters:
+                c.finalize(list(self.store.tracks.values()))
         if self.evidence:
             self.evidence.flush()
         self.source.stop()

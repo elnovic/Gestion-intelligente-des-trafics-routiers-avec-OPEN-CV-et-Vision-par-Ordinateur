@@ -12,20 +12,22 @@ from ..detection.simple_tracker import iou_matrix
 
 # ------------------------------------------------------------------ comptage / vitesse
 def match_crossings(gt: List[dict], sys: List[dict], tol_s: float = 1.0) -> List[Tuple[dict, dict]]:
-    """Appariement glouton par sens et par proximité temporelle."""
-    pairs, used = [], set()
-    for g in sorted(gt, key=lambda x: x["t"]):
-        best, best_dt = None, tol_s
-        for i, s in enumerate(sys):
-            if i in used or s["direction_label"] != g["direction"]:
-                continue
-            dt = abs(s["t"] - g["t"])
-            if dt <= best_dt:
-                best, best_dt = i, dt
-        if best is not None:
-            used.add(best)
-            pairs.append((g, sys[best]))
-    return pairs
+    """Appariement optimal (méthode hongroise) : même sens, écart de temps <= tol_s, somme des écarts minimale.
+
+    Plus robuste qu'un appariement au plus proche quand plusieurs véhicules passent en même temps.
+    """
+    if not gt or not sys:
+        return []
+    big = 1e6
+    cost = np.full((len(gt), len(sys)), big)
+    for i, g in enumerate(gt):
+        for j, s in enumerate(sys):
+            if s["direction_label"] == g["direction"]:
+                dt = abs(s["t"] - g["t"])
+                if dt <= tol_s:
+                    cost[i, j] = dt
+    r, c = linear_sum_assignment(cost)
+    return [(gt[i], sys[j]) for i, j in zip(r, c) if cost[i, j] < big]
 
 
 def counting_metrics(gt: List[dict], sys: List[dict], exclude: Sequence[Sequence[float]] = (),

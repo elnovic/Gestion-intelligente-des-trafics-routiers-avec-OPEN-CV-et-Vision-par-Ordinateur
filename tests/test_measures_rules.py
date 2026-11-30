@@ -129,3 +129,13 @@ def test_wrong_way_not_triggered_by_box_jumps():
         y -= 8
         path.append(y + (70 if i in (10, 20) else 0))
     assert not [e for e in drive(eng, st, zm, path) if e.type == "wrong_way"]
+
+
+def test_counter_finalize_counts_unconfirmed_crossing_at_end():
+    cfg = CameraConfig.model_validate(camera_dict())
+    st, lc = TrackStore(), LineCounter(cfg.lines[0])
+    for i, y in enumerate([170, 185, 205]):              # franchit à la dernière image
+        lc.update(st.update([Detection((40, y - 30, 60, y), "car", 0.9, 1)], i * 0.1))
+    assert sum(lc.totals[1].values()) == 0
+    lc.finalize(list(st.tracks.values()))
+    assert lc.totals[1]["car"] == 1
