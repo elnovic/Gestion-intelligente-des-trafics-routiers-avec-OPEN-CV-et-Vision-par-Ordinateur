@@ -73,3 +73,18 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
   véhicules oubliés par le comptage manuel ?
 - La colonne « ips de traitement » de ces essais courts est faussée par le temps de chargement
   du modèle ; le coût réel sera mesuré avec `bench`.
+
+## 30/11/2026 — Second comptage indépendant et analyse des erreurs (clip Pexels n° 16922592)
+- Second annotateur (Claude), méthode différente : diagramme espace-temps sur la ligne C1
+  (rangée de pixels de la ligne empilée image par image), cas douteux vérifiés sur les images.
+- Accord : 40 / 40 véhicules appariés, catégories identiques (37 voitures, 2 camions :
+  porteur et citerne, 1 moto). Les instants d'Elnovic précèdent de 0,3 à 0,6 s ceux du second
+  comptage : appui au passage de l'AVANT du véhicule au lieu du BAS/ARRIÈRE (référence du
+  système). Protocole précisé dans l'outil de comptage.
+- Variante C (15 img/s) : oubliés 22,22 s (la moto, aussi oubliée en A : défaut de détection)
+  et 30,46 s (franchissement à ~30,95 s, confirmation impossible avant la fin du clip à 31,0 s :
+  artefact de fin de clip) ; en trop 25,93 s (aucun véhicule dans les deux comptages : double
+  comptage probable du camion-citerne coupé par le bord gauche) et 17,05 s (porteur blanc ou
+  erreur d'appariement, à vérifier).
+- Corrections de l'évaluation : appariement optimal (hongrois) au lieu du plus proche ;
+  passages franchis mais non confirmés comptés à la fin du flux.

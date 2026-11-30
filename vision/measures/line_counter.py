@@ -76,6 +76,22 @@ class LineCounter:
             new.append(c)
         return new
 
+    def finalize(self, tracks: List[Track]) -> List[Crossing]:
+        """Fin de flux : compte les pistes passées de l'autre côté mais pas encore confirmées."""
+        new: List[Crossing] = []
+        for tr in tracks:
+            st = tr.rule_state.get(f"lc_{self.id}")
+            if self.id in tr.crossed or not st or not st.get("run"):
+                continue
+            tr.crossed.add(self.id)
+            d = -st["side"]
+            t0, v0 = st["cand"]
+            c = Crossing(self.id, t0, tr.id, d, tr.cls, v0)
+            self.totals[d][tr.cls] += 1
+            self.crossings.append(c)
+            new.append(c)
+        return new
+
     def snapshot(self, t: float) -> dict:
         while self.recent and t - self.recent[0] > self.flow_window_s:
             self.recent.popleft()
