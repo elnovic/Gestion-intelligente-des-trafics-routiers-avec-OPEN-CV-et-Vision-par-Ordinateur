@@ -88,3 +88,11 @@ def test_speed_eval_matches_track_near_click():
     r = speed_eval(refs, [NS(id=1, points=pts), NS(id=2, points=other)])
     assert r["n_matched"] == 1 and abs(r["mae_kmh"] - 2.0) < 0.01
     assert [x["matched"] for x in r["rows"]] == [True, False]
+
+
+def test_manifest_extra_semicolon_gives_clear_error(tmp_path):
+    p = tmp_path / "m.csv"
+    p.write_text("clip_id;camera_id;video;config;split;notes\na;cam;v.mp4;c.yaml;test;stabilisé ; Pexels\n",
+                 encoding="utf-8")
+    with pytest.raises(ValueError, match="ligne 2"):
+        read_manifest(p)
