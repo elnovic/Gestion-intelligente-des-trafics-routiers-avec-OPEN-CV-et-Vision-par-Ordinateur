@@ -46,6 +46,13 @@ def read_manifest(path: str | Path) -> List[Clip]:
     path = Path(path)
     with path.open(encoding="utf-8-sig", newline="") as fh:
         rows = list(csv.DictReader(fh, delimiter=";"))
+    for i, r in enumerate(rows, start=2):
+        if None in r:   # plus de valeurs que de colonnes
+            raise ValueError(f"{path}, ligne {i} : {len(r[None])} valeur(s) de trop. Un « ; » se trouve "
+                             f"probablement dans une cellule (ex. notes) : le remplacer par une virgule.")
+        missing = [c for c in ("clip_id", "camera_id", "video", "config", "split") if c not in r]
+        if missing:
+            raise ValueError(f"{path} : colonnes manquantes dans l'en-tête : {', '.join(missing)}")
     return [Clip({k: (v or "").strip() for k, v in r.items()}, path.parent) for r in rows]
 
 
