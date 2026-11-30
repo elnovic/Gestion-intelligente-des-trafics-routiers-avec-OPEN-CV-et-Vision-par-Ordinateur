@@ -53,7 +53,7 @@ class DetectorCfg(_Strict):
     backend: Literal["yolo", "opencv"] = "yolo"
     model: str = "yolo26n.pt"
     openvino: bool = True
-    device: str = "intel:gpu"
+    device: str = "xpu"            # carte graphique Intel (Iris Xe) via OpenVINO
     imgsz: int = 640
     conf: float = 0.25
     iou: float = 0.5

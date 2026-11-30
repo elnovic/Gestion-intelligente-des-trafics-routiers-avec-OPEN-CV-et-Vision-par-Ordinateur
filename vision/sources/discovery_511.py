@@ -90,7 +90,7 @@ def write_camera_stub(cam: Camera511, out_dir: str | Path) -> Path:
         "camera_id": safe,
         "name": cam.name,
         "source": {"uri": cam.video_url, "kind": "hls", "mode": "live", "target_fps": 6},
-        "detector": {"backend": "yolo", "model": "yolo26n.pt", "openvino": True, "device": "intel:gpu"},
+        "detector": {"backend": "yolo", "model": "yolo26n.pt", "openvino": True, "device": "xpu"},
         "lanes": [], "lines": [], "no_stopping_zones": [], "traffic_lights": [],
     }
     path = Path(out_dir) / f"{safe}.yaml"

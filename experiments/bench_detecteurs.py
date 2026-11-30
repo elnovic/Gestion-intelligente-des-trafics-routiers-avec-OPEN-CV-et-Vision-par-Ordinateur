@@ -1,7 +1,7 @@
 """Banc d'essai des détecteurs pré-entraînés sur ton PC (étape 1).
 
 Compare YOLO26 nano / small en PyTorch, puis exportés en OpenVINO
-sur le processeur (intel:cpu) et sur la carte graphique intégrée Iris Xe (intel:gpu).
+sur le processeur (cpu) et sur la carte graphique intégrée Iris Xe (xpu).
 
 Installation :
     pip install ultralytics openvino
@@ -68,7 +68,7 @@ def main():
         dossier_ov = Path(poids).stem + "_openvino_model"
         if not Path(dossier_ov).exists():
             YOLO(poids).export(format="openvino", imgsz=a.imgsz)
-        for device in ("intel:cpu", "intel:gpu"):
+        for device in ("cpu", "xpu"):
             configs.append((f"OpenVINO {device}", YOLO(dossier_ov, task="detect"), device))
         for nom, model, device in configs:
             try:
