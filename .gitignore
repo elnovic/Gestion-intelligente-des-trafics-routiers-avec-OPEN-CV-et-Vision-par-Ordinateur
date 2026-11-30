@@ -27,3 +27,15 @@ cameras.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# Interface et calibrations locales
+instance/
+calibrations/*/
+!calibrations/.gitkeep
+*.webm
+
+# Résultats : on ne versionne que les rapports
+resultats/**/publication/
+resultats/**/tracks_mot.txt
+resultats/**/crossings.jsonl
+resultats/**/events.jsonl

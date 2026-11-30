@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Journal d'audit{% endblock %}
+{% block content %}
+<h1>Journal d'audit</h1>
+<div class="card"><table><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Alerte</th><th>Détails</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="mono small">{{ fmt_ts(r.ts) }}</td><td class="mono">{{ r.username }}</td>
+<td class="{{ 'sev-high' if r.action.startswith('plate') }}">{{ r.action }}</td>
+<td class="mono small">{% if r.event_id %}<a href="{{ url_for('alert', event_id=r.event_id) }}">{{ r.event_id[:8] }}</a>{% endif %}</td><td class="small">{{ r.details or '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Vide.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

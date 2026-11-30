@@ -1,0 +1,279 @@
+"""Point d'entrée : ``python -m vision <commande>``.
+
+Commandes :
+  run        analyser une ou plusieurs caméras (un processus par caméra)
+  collect    enregistrer des clips réels d'un flux 511 (ffmpeg, sans réencodage)
+  manifest   créer / vérifier le manifeste des clips réels (découpage par caméra)
+  evaluate   mesurer les indicateurs sur les clips RÉELS annotés (reglage ou test)
+  selftest   test du CODE sur une scène synthétique (jamais un résultat d'évaluation)
+  bench      mesurer le débit (caméras simultanées, images/s) sur le PC cible
+  web        lancer l'interface opérateur / administrateur
+  calibrate  calibrer une caméra en ligne de commande (alternative à l'interface)
+  validate   valider des fiches caméra YAML
+  export     exporter YOLO26 au format OpenVINO
+  discover   découvrir les caméras d'un portail 511
+  purge      supprimer les preuves au-delà de la durée de conservation
+  genkey     générer une clé maîtresse pour le chiffrement des plaques
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+
+
+def _setup_logging(verbose: bool) -> None:
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+def cmd_run(a):
+    if len(a.configs) == 1 or a.single:
+        from .config import load_camera_config
+        from .worker import CameraWorker
+        cfg = load_camera_config(a.configs[0])
+        if a.backend:
+            cfg.detector.backend = a.backend
+        CameraWorker(cfg, annotate_path=a.annotate, show=a.show).run(max_frames=a.max_frames)
+    else:
+        from .supervisor import run_cameras
+        run_cameras(a.configs)
+
+
+BANNER = ("=" * 78 + "\nTEST DU CODE SUR SCÈNE SYNTHÉTIQUE : vérifie que les règles se déclenchent.\n"
+          "Ces chiffres ne sont PAS une évaluation et ne doivent pas figurer comme résultats.\n" + "=" * 78)
+
+
+def cmd_selftest(a):
+    from .evaluation.evaluate import evaluate, to_markdown
+    from .simulation.scene import generate
+    print(BANNER)
+    r = generate(f"{a.out}/sim", duration=a.duration, camera_id="selftest_synthetique",
+                 config_dir=f"{a.out}/configs", calibration_dir=f"{a.out}/calibrations", data_root=a.out)
+    rep = evaluate(r["config"], r["gt"], r["gt_mot"], f"{a.out}/eval")
+    print(to_markdown(rep))
+    print(BANNER)
+
+
+def cmd_collect(a):
+    from .realdata.collect import record_schedule, resolve_511
+    uri = a.uri
+    if a.portal:
+        uri = resolve_511(a.portal, a.key, a.camera_511)
+        if not uri:
+            raise SystemExit("caméra introuvable ou sans flux vidéo sur ce portail")
+    record_schedule(uri, a.camera_id, a.every, a.count, out_dir=a.out, duration_s=a.duration,
+                    segment_s=a.segment, notes=a.notes)
+
+
+def cmd_manifest(a):
+    from .realdata.manifest import check_manifest, read_manifest, summary, write_manifest
+    if a.action == "init":
+        import csv
+        from pathlib import Path
+        if Path(a.manifest).exists():
+            raise SystemExit(f"{a.manifest} existe déjà (ne pas l'écraser)")
+        with open(a.catalogue, encoding="utf-8-sig") as fh:
+            rows = list(csv.DictReader(fh, delimiter=";"))
+        base = Path(a.manifest).resolve().parent
+        for r in rows:
+            v = Path(r["video"]).resolve()
+            r["video"] = str(v.relative_to(base) if base in v.parents else v).replace("\\", "/")
+            r["config"] = f"../configs/cameras/{r['camera_id']}.yaml"
+        write_manifest(a.manifest, rows)
+        print(f"{len(rows)} clip(s) -> {a.manifest} : compléter split, condition, meteo, gt_*")
+        return
+    clips = read_manifest(a.manifest)
+    errs = check_manifest(clips)
+    print(summary(clips))
+    if errs:
+        print("\nPROBLÈMES :")
+        for e in errs:
+            print("  -", e)
+        sys.exit(1)
+    print("\nManifeste valide.")
+
+
+def cmd_evaluate(a):
+    from .realdata.evaluate_real import evaluate_manifest
+    evaluate_manifest(a.manifest, a.split, a.out, a.backend, a.clips.split(",") if a.clips else None)
+
+
+def cmd_bench(a):
+    from .evaluation.bench import bench
+    print(json.dumps(bench(a.config, a.cameras, a.seconds, a.backend), indent=2, ensure_ascii=False))
+
+
+def cmd_web(a):
+    from .web.app import create_app
+    app = create_app(a.instance)
+    app.run(host=a.host, port=a.port, threaded=True)
+
+
+def cmd_calibrate(a):
+    import cv2
+    from .config import load_camera_config
+    from .geometry.calibration import CalibrationStore, GroundCalibration
+    cfg = load_camera_config(a.config)
+    img_pts, wld_pts = [], []
+    for pair in a.points.split(";"):
+        i, w = pair.split("=")
+        img_pts.append([float(v) for v in i.split(",")])
+        wld_pts.append([float(v) for v in w.split(",")])
+    cal = GroundCalibration.compute(img_pts, wld_pts, author="cli")
+    print(f"erreur moyenne {cal.mean_error_m:.3f} m, max {cal.max_error_m:.3f} m")
+    for w in cal.warnings:
+        print("AVERTISSEMENT :", w)
+    ref = cv2.imread(a.reference) if a.reference else None
+    if a.save:
+        v = CalibrationStore(cfg.calibration_path).save(cal, reference_image=ref)
+        print(f"version {v} enregistrée et activée")
+
+
+def cmd_validate(a):
+    from .config import load_camera_config
+    ok = True
+    for p in a.configs:
+        try:
+            cfg = load_camera_config(p)
+            print(f"OK   {p} ({cfg.camera_id}, {len(cfg.lanes)} voies, {len(cfg.lines)} lignes)")
+        except Exception as exc:
+            ok = False
+            print(f"ERREUR {exc}")
+    sys.exit(0 if ok else 1)
+
+
+def cmd_export(a):
+    from .detection.yolo_tracker import export_openvino
+    print(export_openvino(a.model, a.imgsz, half=not a.fp32, int8=a.int8))
+
+
+def cmd_discover(a):
+    from .sources.discovery_511 import discover, write_camera_stub
+    cams = discover(a.portal, a.key)
+    for c in cams[: a.limit]:
+        print(f"{c.id:>10}  {c.name[:60]:60}  {c.video_url}")
+        if a.write:
+            print("   ->", write_camera_stub(c, a.write))
+    print(f"{len(cams)} caméra(s) avec flux vidéo")
+
+
+
+def cmd_purge(a):
+    from .evidence.recorder import purge_evidence
+    print(f"{purge_evidence(a.dir, a.days)} dossier(s) supprimé(s)")
+    if a.db:
+        from .web.store import Store
+        print(f"{Store(a.db).purge(a.days)} événement(s) anonymisé(s)")
+
+
+def cmd_genkey(a):
+    from .privacy.vault import ENV_KEY, generate_master_key
+    k = generate_master_key()
+    print(f"{ENV_KEY}={k}")
+    print("À placer dans les variables d'environnement (fichier .env non versionné).", file=sys.stderr)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="python -m vision", description="Gestion intelligente du trafic routier")
+    p.add_argument("-v", "--verbose", action="store_true")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("run")
+    s.add_argument("configs", nargs="+")
+    s.add_argument("--single", action="store_true", help="dans ce processus (débogage)")
+    s.add_argument("--backend", choices=["yolo", "opencv"])
+    s.add_argument("--max-frames", type=int)
+    s.add_argument("--annotate", help="écrire une vidéo annotée (débogage)")
+    s.add_argument("--show", action="store_true", help="afficher une fenêtre OpenCV")
+    s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("selftest")
+    s.add_argument("--out", default="data/selftest")
+    s.add_argument("--duration", type=float, default=280.0)
+    s.set_defaults(func=cmd_selftest)
+
+    s = sub.add_parser("collect")
+    s.add_argument("--camera-id", required=True, help="identifiant de la caméra (= nom de sa fiche)")
+    s.add_argument("--uri", help="URL .m3u8 / rtsp")
+    s.add_argument("--portal", help="ou : portail 511 (wi, ga, ny, la...) + --key + --camera-511")
+    s.add_argument("--key")
+    s.add_argument("--camera-511")
+    s.add_argument("--duration", type=float, default=1800, help="durée de chaque session (s)")
+    s.add_argument("--segment", type=int, default=600, help="durée d'un clip (s)")
+    s.add_argument("--every", type=float, default=0, help="relancer toutes les N secondes")
+    s.add_argument("--count", type=int, default=1, help="nombre de sessions")
+    s.add_argument("--out", default="data/clips")
+    s.add_argument("--notes", default="")
+    s.set_defaults(func=cmd_collect)
+
+    s = sub.add_parser("manifest")
+    s.add_argument("action", choices=["init", "check"])
+    s.add_argument("--manifest", default="data/manifeste.csv")
+    s.add_argument("--catalogue", default="data/clips/catalogue.csv")
+    s.set_defaults(func=cmd_manifest)
+
+    s = sub.add_parser("evaluate")
+    s.add_argument("--manifest", default="data/manifeste.csv")
+    s.add_argument("--split", choices=["reglage", "test"], required=True)
+    s.add_argument("--out", default="resultats")
+    s.add_argument("--backend", choices=["yolo", "opencv"])
+    s.add_argument("--clips", help="limiter à certains clip_id (séparés par des virgules)")
+    s.set_defaults(func=cmd_evaluate)
+
+    s = sub.add_parser("bench")
+    s.add_argument("--config", required=True)
+    s.add_argument("--cameras", type=int, default=4)
+    s.add_argument("--seconds", type=float, default=60.0)
+    s.add_argument("--backend", choices=["yolo", "opencv"])
+    s.set_defaults(func=cmd_bench)
+
+    s = sub.add_parser("web")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=5000)
+    s.add_argument("--instance", default="instance", help="dossier de la base et des réglages")
+    s.set_defaults(func=cmd_web)
+
+    s = sub.add_parser("calibrate")
+    s.add_argument("--config", required=True)
+    s.add_argument("--points", required=True, help="'x,y=X,Y;...' (pixels d'analyse = mètres)")
+    s.add_argument("--reference", help="image de référence (taille d'analyse)")
+    s.add_argument("--save", action="store_true")
+    s.set_defaults(func=cmd_calibrate)
+
+    s = sub.add_parser("validate")
+    s.add_argument("configs", nargs="+")
+    s.set_defaults(func=cmd_validate)
+
+    s = sub.add_parser("export")
+    s.add_argument("--model", default="yolo26n.pt")
+    s.add_argument("--imgsz", type=int, default=640)
+    s.add_argument("--fp32", action="store_true")
+    s.add_argument("--int8", action="store_true")
+    s.set_defaults(func=cmd_export)
+
+    s = sub.add_parser("discover")
+    s.add_argument("--portal", default="ny")
+    s.add_argument("--key", required=True)
+    s.add_argument("--limit", type=int, default=50)
+    s.add_argument("--write", help="dossier où créer les fiches YAML")
+    s.set_defaults(func=cmd_discover)
+
+
+    s = sub.add_parser("purge")
+    s.add_argument("--dir", default="data/evidence")
+    s.add_argument("--days", type=int, default=30)
+    s.add_argument("--db", default="instance/trafic.db")
+    s.set_defaults(func=cmd_purge)
+
+    s = sub.add_parser("genkey")
+    s.set_defaults(func=cmd_genkey)
+
+    a = p.parse_args(argv)
+    _setup_logging(a.verbose)
+    a.func(a)
+
+
+if __name__ == "__main__":
+    main()
