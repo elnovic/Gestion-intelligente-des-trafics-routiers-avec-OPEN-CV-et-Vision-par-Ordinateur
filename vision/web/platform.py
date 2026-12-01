@@ -5,6 +5,7 @@ import atexit
 import csv
 import html
 import json
+import os
 import re
 import shutil
 import time
@@ -198,6 +199,74 @@ def register_platform(app, ctx: dict) -> None:
         store.audit(g.user["username"], "camera_delete", None, camera_id)
         flash(f"Fiche {camera_id} retirée (renommée en .yaml.supprime ; vidéos conservées).")
         return redirect(url_for("videos"))
+
+    # ------------------------------------------------------------------ caméras 511 (flux publics)
+    @app.route("/cameras511")
+    @login_required("admin")
+    def cameras511():
+        from ..sources import discovery_511 as d5
+        portal = request.args.get("portal", "ga")
+        q = request.args.get("q", "")
+        data = d5.load_cache(portal)
+        found = d5.search(data["cameras"], q) if data else []
+        have = {cid for cid in cameras()}
+        return render_template("cameras511.html", portal=portal, portals=d5.KNOWN_PORTALS, q=q, data=data,
+                               found=found[:200], n_found=len(found), have=have, stub_id=d5.stub_id,
+                               key_env=d5.key_env(portal), has_key=bool(os.environ.get(d5.key_env(portal))))
+
+    @app.route("/cameras511/refresh", methods=["POST"])
+    @login_required("admin")
+    def cameras511_refresh():
+        from ..sources import discovery_511 as d5
+        portal = request.form.get("portal", "ga")
+        data = d5.load_cache(portal)
+        if data and time.time() - data["fetched"] < 60:
+            flash("Liste déjà actualisée il y a moins d'une minute (l'API limite à 10 appels par minute).")
+        else:
+            try:
+                data = d5.refresh_cache(portal)
+                n = sum(1 for c in data["cameras"] if c.get("video_url"))
+                flash(f"Liste actualisée : {len(data['cameras'])} vues, dont {n} avec flux vidéo.")
+                store.audit(g.user["username"], "511_refresh", None, portal)
+            except RuntimeError as exc:
+                flash(f"Échec : {exc}")
+        return redirect(url_for("cameras511", portal=portal))
+
+    @app.route("/api/cameras511/probe", methods=["POST"])
+    @login_required("admin")
+    def cameras511_probe():
+        from ..sources import discovery_511 as d5
+        body = request.get_json(force=True)
+        data = d5.load_cache(body.get("portal", "ga")) or {"cameras": []}
+        cam = next((c for c in data["cameras"] if c["id"] == body.get("id")), None)
+        if not cam or not cam.get("video_url"):
+            return jsonify({"ok": False, "error": "caméra inconnue ou sans flux vidéo"}), 404
+        return jsonify(d5.probe(cam["video_url"]))
+
+    @app.route("/cameras511/add", methods=["POST"])
+    @login_required("admin")
+    def cameras511_add():
+        from ..sources import discovery_511 as d5
+        portal, cid511 = request.form.get("portal", "ga"), request.form.get("id", "")
+        data = d5.load_cache(portal) or {"cameras": []}
+        cam = next((c for c in data["cameras"] if c["id"] == cid511), None)
+        if not cam or not cam.get("video_url"):
+            flash("Caméra inconnue ou sans flux vidéo.")
+            return redirect(url_for("cameras511", portal=portal))
+        pr = d5.probe(cam["video_url"])
+        if not pr["ok"]:
+            flash(f"Flux illisible depuis ce PC ({pr.get('error')}) : caméra non ajoutée. En choisir une autre.")
+            return redirect(url_for("cameras511", portal=portal, q=request.form.get("q", "")))
+        path = d5.write_camera_stub(cam, settings["configs_dir"], fps=pr.get("fps"))
+        cid = path.stem
+        store.audit(g.user["username"], "511_add", None, f"{portal} {cid511} -> {cid}")
+        try:
+            jobs.start("autozones", cid, str(path))
+            flash(f"Caméra ajoutée ({pr['width']}x{pr['height']}, {pr['fps']} img/s). Le système observe le "
+                  "flux pendant 30 s pour proposer les zones.")
+        except RuntimeError as exc:
+            flash(f"Caméra ajoutée ; proposition des zones non lancée : {exc}")
+        return redirect(url_for("zones", camera_id=cid))
 
     # ------------------------------------------------------------------ éditeur de zones
     @app.route("/cameras/<camera_id>/frame.jpg")
