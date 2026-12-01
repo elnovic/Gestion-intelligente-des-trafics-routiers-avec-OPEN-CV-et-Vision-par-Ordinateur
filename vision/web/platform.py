@@ -178,9 +178,13 @@ def register_platform(app, ctx: dict) -> None:
         store.audit(g.user["username"], "video_upload", None, f"{r['camera_id']} {Path(r['video']).name}")
         msg = (f"Vidéo ajoutée : {r['largeur']}x{r['hauteur']}, {r['fps']} img/s, {r['duree_s']} s"
                + (" (cadence variable convertie en fixe)" if r["converted"] else ""))
+        auto = bool(request.form.get("auto"))
         if request.form.get("stabilize"):
-            jobs.start("stabilize", r["camera_id"], r["config"], r["video"])
-            msg += " — stabilisation lancée (voir « Traitements »)."
+            jobs.start("stabilize", r["camera_id"], r["config"], r["video"], then="autozones" if auto else None)
+            msg += " — stabilisation lancée" + (", puis proposition automatique des zones" if auto else "") + "."
+        elif auto:
+            jobs.start("autozones", r["camera_id"], r["config"], r["video"])
+            msg += " — proposition automatique des zones en cours (environ une minute)."
         flash(msg)
         return redirect(url_for("zones", camera_id=r["camera_id"]))
 
@@ -225,8 +229,21 @@ def register_platform(app, ctx: dict) -> None:
         c = cam_or_404(camera_id)
         cfg = c["cfg"].model_dump(mode="json")
         geo = {k: cfg[k] for k in ("lanes", "lines", "no_stopping_zones", "traffic_lights")}
+        prop = out_dir(camera_id) / "zones_proposees.json"
+        run = jobs.running(camera_id)
         return render_template("zones.html", cam=c, geo=json.dumps(geo),
-                               running=bool(jobs.running(camera_id)))
+                               running=bool(run) and run[0].kind != "autozones",
+                               auto_running=bool(run) and run[0].kind == "autozones",
+                               has_proposal=prop.exists() and prop.stat().st_mtime >= Path(c["path"]).stat().st_mtime)
+
+    @app.route("/cameras/<camera_id>/zones_proposees.json")
+    @login_required("admin")
+    def zones_proposal(camera_id):
+        cam_or_404(camera_id)
+        p = out_dir(camera_id) / "zones_proposees.json"
+        if not p.exists():
+            abort(404)
+        return send_file(p, mimetype="application/json", max_age=0)
 
     @app.route("/api/cameras/<camera_id>/zones", methods=["POST"])
     @login_required("admin")
@@ -264,6 +281,8 @@ def register_platform(app, ctx: dict) -> None:
             abort(400)
         c = cam_or_404(cid)
         cfg = c["cfg"]
+        if kind == "autozones":
+            (out_dir(cid) / "zones_proposees.json").unlink(missing_ok=True)
         if kind in ("analyse", "stabilize") and not is_file_source(c):
             return jsonify({"ok": False, "error": "réservé aux vidéos locales"}), 400
         if kind in ("live", "analyse") and not (cfg.lanes or cfg.lines):

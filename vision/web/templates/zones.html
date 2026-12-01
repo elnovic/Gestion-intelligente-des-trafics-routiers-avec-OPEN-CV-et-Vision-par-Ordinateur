@@ -10,8 +10,10 @@
     <button data-tool="zone">+ Zone d'arrêt interdit</button>
     <button data-tool="light">+ Feu tricolore</button>
     <span style="flex:1"></span>
+    <button class="primary" id="autoBtn" onclick="autoStart()">Proposer automatiquement</button>
     <button onclick="refreshFrame()">Autre image</button>
   </div>
+  <div class="flash" id="autoMsg" style="display:none"></div>
   <div class="hint" id="hint">Choisir un outil. Les coordonnées sont celles de l'image d'analyse ({{ cam.cfg.analysis.width }} px de large).</div>
   <div class="stage" id="stage">
     <img id="frame" src="{{ url_for('camera_frame', camera_id=cam.id) }}" onload="setup()" onerror="document.getElementById('hint').textContent='Image indisponible : vidéo introuvable, ou lancer une diffusion pour obtenir une image du flux.'">
@@ -49,7 +51,40 @@ const G={{ geo|safe }};
 const COL={lane:'#4ea1d3',line:'#f2b134',zone:'#e5534b',light:'#3fb67a'};
 let tool=null, step=null, pts=[], tmp={}, sel=null, W=0, H=0;
 const svg=document.getElementById('svg'), img=document.getElementById('frame');
-function setup(){ W=img.naturalWidth; H=img.naturalHeight; svg.setAttribute('viewBox',`0 0 ${W} ${H}`); draw(); list(); }
+const AUTO_RUNNING={{ 'true' if auto_running else 'false' }}, HAS_PROP={{ 'true' if has_proposal else 'false' }};
+function autoMsg(h){ const m=document.getElementById('autoMsg'); m.style.display=h?'block':'none'; m.innerHTML=h||''; }
+async function autoStart(){
+  if((G.lanes.length||G.lines.length) && !confirm('Remplacer les éléments affichés par une proposition automatique ? (rien n\'est enregistré tant que vous ne cliquez pas « Enregistrer »)')) return;
+  const r=await post('/api/jobs/start',{kind:'autozones',camera_id:CID});
+  if(!r.ok){ autoMsg(`<span class="sev-high">${esc(r.error)}</span>`); return; }
+  autoWait(r.job.id);
+}
+async function autoWait(jid){
+  document.getElementById('autoBtn').disabled=true;
+  for(;;){
+    const js=await (await fetch('/api/jobs')).json();
+    const j=jid ? js.find(x=>x.id===jid) : js.find(x=>x.camera_id===CID && x.kind==='autozones');
+    if(!j){ break; }
+    if(j.status==='en cours'){ autoMsg(`Proposition automatique en cours : le système observe les véhicules pendant 30 s de vidéo… <pre class="log">${esc(j.log.split('\n').slice(-2).join('\n'))}</pre>`); await new Promise(r=>setTimeout(r,2000)); continue; }
+    document.getElementById('autoBtn').disabled=false;
+    if(j.status==='terminé'){ await autoLoad(); } else { autoMsg(`<span class="sev-high">Proposition impossible.</span> <pre class="log">${esc(j.log)}</pre>`); }
+    return;
+  }
+  document.getElementById('autoBtn').disabled=false;
+}
+async function autoLoad(){
+  const r=await fetch(`/cameras/${CID}/zones_proposees.json?t=${Date.now()}`); if(!r.ok) return;
+  const p=await r.json(); const st=p.stats||{};
+  for(const k of ['lanes','lines','no_stopping_zones','traffic_lights']) G[k]=p[k]||[];
+  sel=null; draw(); list();
+  autoMsg(`<b>Proposition automatique chargée (non enregistrée).</b> ${st.pistes_en_mouvement} véhicules observés en ${st.secondes_analysees} s ; sens : ${esc(Object.entries(st.pistes_par_sens||{}).map(([k,v])=>k+' '+v).join(', '))} ; ${p.lanes.length} voie(s).
+    Vérifier : la ligne C1 traverse toute la chaussée, les noms des sens sont justes (⇅ pour les échanger), les voies suivent la route (✕ pour supprimer une voie fausse, une ligne seule suffit pour compter). Puis <b>Enregistrer</b>.`);
+}
+let _first=true;
+function setup(){ W=img.naturalWidth; H=img.naturalHeight; svg.setAttribute('viewBox',`0 0 ${W} ${H}`); draw(); list();
+  if(!_first) return; _first=false;
+  if(AUTO_RUNNING) autoWait(null);
+  else if(HAS_PROP && !G.lanes.length && !G.lines.length) autoLoad(); }
 function refreshFrame(){ img.src=`/cameras/${CID}/frame.jpg?refresh=1&t=${(Math.random()*20+1).toFixed(1)}`; }
 function hint(t){ document.getElementById('hint').innerHTML=t; }
 function nextId(p){ const ids=new Set([...G.lanes,...G.lines,...G.no_stopping_zones,...G.traffic_lights].map(e=>e.id)); let i=1; while(ids.has(p+i)) i++; return p+i; }

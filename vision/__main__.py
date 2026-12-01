@@ -163,6 +163,14 @@ def cmd_bench(a):
                      ensure_ascii=False))
 
 
+def cmd_autozones(a):
+    from .realdata.autozones import run_autozones
+    try:
+        run_autozones(a.config, a.seconds, a.out)
+    except ValueError as exc:
+        raise SystemExit(f"Proposition impossible : {exc}")
+
+
 def cmd_web(a):
     from .web.app import create_app
     app = create_app(a.instance, public=a.public)
@@ -334,6 +342,12 @@ def main(argv=None):
     s.add_argument("--backend", choices=["yolo", "opencv"])
     s.add_argument("--set", action="append", default=[], metavar="CHEMIN=VALEUR")
     s.set_defaults(func=cmd_bench)
+
+    s = sub.add_parser("autozones", help="proposer voies et ligne de comptage à partir des trajectoires observées")
+    s.add_argument("config")
+    s.add_argument("--seconds", type=float, default=30.0, help="durée analysée (s)")
+    s.add_argument("--out", help="fichier JSON (défaut : data/out/<id>/zones_proposees.json)")
+    s.set_defaults(func=cmd_autozones)
 
     s = sub.add_parser("web")
     s.add_argument("--host", default="127.0.0.1")
