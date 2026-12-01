@@ -52,10 +52,11 @@ def nested_keep(xyxy: np.ndarray, cls: np.ndarray, thr: float) -> np.ndarray:
 
 def rider_keep(xyxy: np.ndarray, cls: np.ndarray, thr: float = 0.3) -> np.ndarray:
     """Indices à garder : une personne qui recouvre un véhicule (conducteur, passager, motard déjà
-    détecté avec sa moto) est supprimée pour ne pas créer une seconde piste."""
+    détecté avec sa moto) ou un vélo (cycliste : ne doit pas devenir une « moto ») est supprimée ;
+    les vélos eux-mêmes sont retirés (ils ne sont pas comptés)."""
     n = len(xyxy)
-    keep = np.ones(n, bool)
-    veh = [i for i in range(n) if int(cls[i]) in VEHICLE_IDS]
+    keep = np.array([int(c) != 1 for c in cls], bool)
+    veh = [i for i in range(n) if int(cls[i]) in VEHICLE_IDS or int(cls[i]) == 1]
     for j in range(n):
         if int(cls[j]) != 0:
             continue
@@ -112,7 +113,7 @@ class YoloTracker(DetectorTracker):
             path = ov_dir
         self._path = path
         self.model = YOLO(str(path), task="detect")
-        self.classes = [2, 3, 5, 7] + ([9] if cfg.detect_traffic_lights else []) + ([0] if cfg.riders else [])
+        self.classes = [2, 3, 5, 7] + ([9] if cfg.detect_traffic_lights else []) + ([0, 1] if cfg.riders else [])
         self._install_nested_filter()
         self.devices = self._device_chain(cfg)
         self.device = self.devices[0]

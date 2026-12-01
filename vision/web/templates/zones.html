@@ -77,8 +77,8 @@ async function autoLoad(){
   const p=await r.json(); const st=p.stats||{};
   for(const k of ['lanes','lines','no_stopping_zones','traffic_lights']) G[k]=p[k]||[];
   sel=null; draw(); list();
-  autoMsg(`<b>Proposition automatique chargée (non enregistrée).</b> ${st.pistes_en_mouvement} véhicules observés en ${st.secondes_analysees} s ; sens : ${esc(Object.entries(st.pistes_par_sens||{}).map(([k,v])=>k+' '+v).join(', '))} ; ${p.lanes.length} voie(s).
-    Vérifier : la ligne C1 traverse toute la chaussée, les noms des sens sont justes (⇅ pour les échanger), les voies suivent la route (✕ pour supprimer une voie fausse, une ligne seule suffit pour compter). Puis <b>Enregistrer</b>.`);
+  autoMsg(`<b>Proposition automatique chargée (non enregistrée).</b> ${st.pistes_en_mouvement} véhicules observés en ${st.secondes_analysees} s ; sens : ${esc(Object.entries(st.pistes_par_sens||{}).map(([k,v])=>k+' '+v).join(', '))} ; ${p.lines.length} ligne(s) (une par sens), ${p.lanes.length} voie(s).${(st.sens_ecartes||[]).length?' Écarté : '+esc(st.sens_ecartes.join(', '))+'.':''}
+    Vérifier : chaque ligne traverse toute sa chaussée, les noms des sens sont justes (⇅ pour les échanger), les voies suivent la route (✕ pour supprimer une voie fausse, une ligne seule suffit pour compter). Puis <b>Enregistrer</b>.`);
 }
 let _first=true;
 function setup(){ W=img.naturalWidth; H=img.naturalHeight; svg.setAttribute('viewBox',`0 0 ${W} ${H}`); draw(); list();

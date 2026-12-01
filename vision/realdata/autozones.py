@@ -4,9 +4,10 @@ Le moteur tourne quelques dizaines de secondes sur la vidéo (ou le flux), sans 
 des véhicules en mouvement donnent :
 
 * l'axe de la route (moyenne des directions, angle doublé : un sens et l'autre comptent pareil) ;
-* la ligne de comptage, perpendiculaire à l'axe, à l'endroit traversé par le plus de pistes et
-  où les véhicules sont les plus grands (bien séparés) ;
-* le nom des deux sens (« approche » si le cadre grandit, « eloignement » s'il rétrécit) ;
+* une ligne de comptage PAR SENS observé (chaque chaussée a la sienne), perpendiculaire à ce
+  sens, à l'endroit traversé par le plus de pistes et où les véhicules sont les plus grands ;
+  côté « + » = le sens observé (« approche » si le cadre grandit, « eloignement » s'il rétrécit),
+  côté « − » = « contresens » ;
 * une voie par regroupement des positions latérales des pistes d'un même sens, avec la flèche
   du sens observé.
 
@@ -63,98 +64,114 @@ def _growth(a: np.ndarray) -> float:
     return float(np.polyfit(t, lh, 1)[0])
 
 
-def propose(tracks: Dict[int, np.ndarray], width: int, height: int) -> dict:
-    mv = _moving(tracks)
-    if len(mv) < MIN_TRACKS:
-        raise ValueError(f"seulement {len(mv)} véhicule(s) en mouvement suivi(s) : il en faut au moins "
-                         f"{MIN_TRACKS}. Analyser plus longtemps ou choisir un passage plus chargé.")
-    # ---- axe de la route
+def _axis(arrs) -> np.ndarray:
+    """Direction moyenne des pistes (angle doublé : un sens et l'autre comptent pareil)."""
     th, wt = [], []
-    for a in mv.values():
+    for a in arrs:
         d = a[-1, 1:3] - a[0, 1:3]
         th.append(np.arctan2(d[1], d[0]))
         wt.append(np.hypot(*d))
     th, wt = np.array(th), np.array(wt)
     phi = 0.5 * np.arctan2((wt * np.sin(2 * th)).sum(), (wt * np.cos(2 * th)).sum())
-    u = np.array([np.cos(phi), np.sin(phi)])
-    if abs(u[0]) <= np.tan(np.radians(35)) * abs(u[1]):
-        # route vue de face (à moins de 35° de la verticale) : les lignes perpendiculaires au sol
-        # sont parallèles à l'horizon, donc horizontales dans l'image, même pour les voies latérales
-        u = np.array([0.0, 1.0])
-    elif abs(u[1]) >= abs(u[0]):
-        u = u if u[1] >= 0 else -u            # route « verticale » : u descend dans l'image
-    else:
-        u = u if u[0] >= 0 else -u            # route « horizontale » : u va vers la droite
-    v = np.array([-u[1], u[0]])
+    return np.array([np.cos(phi), np.sin(phi)])
 
-    def A(p):
-        return p @ u
 
-    def B(p):
-        return p @ v
+def _overlap(a1, a2, b1, b2, tol: float) -> float:
+    """Part des points du segment a1-a2 situés à moins de ``tol`` px du segment b1-b2."""
+    d = b2 - b1
+    L2 = float(d @ d) or 1.0
+    pts = a1 + np.linspace(0, 1, 21)[:, None] * (a2 - a1)
+    t = np.clip(((pts - b1) @ d) / L2, 0, 1)
+    dist = np.linalg.norm(pts - (b1 + t[:, None] * d), axis=1)
+    return float((dist < tol).mean())
 
-    pts = np.vstack([a[:, 1:3] for a in mv.values()])
-    hs = np.concatenate([a[:, 4] for a in mv.values()])
-    ws = np.concatenate([a[:, 3] for a in mv.values()])
-    pa = A(pts)
-    span = {k: (A(a[:, 1:3]).min(), A(a[:, 1:3]).max()) for k, a in mv.items()}
-    # ---- position de la ligne : couverture maximale, puis véhicules les plus grands
-    cands = np.linspace(np.percentile(pa, 10), np.percentile(pa, 90), 41)
-    band = max(np.median(hs), 10)
-    cov = np.array([sum(lo <= c <= hi for lo, hi in span.values()) for c in cands])
-    size = np.array([np.median(hs[np.abs(pa - c) < band]) if (np.abs(pa - c) < band).any() else 0
-                     for c in cands])
-    # pas trop près du bord de l'image : les véhicules y sont coupés
-    lim = np.array([max(abs(u[0]) * width, abs(u[1]) * height)])[0]
-    inside = (cands >= 0.12 * lim) & (cands <= 0.85 * lim) if u[0] >= 0 and u[1] >= 0 else np.ones_like(cands, bool)
-    cov = np.where(inside, cov, 0)
-    ok = cov >= 0.85 * cov.max()
-    a_star = float(cands[ok][np.argmax(size[ok])])
-    near = np.abs(pa - a_star) < 2 * band
-    pb = B(pts[near])
-    margin = 0.6 * float(np.median(ws[near]))
-    b_lo, b_hi = np.percentile(pb, 3) - margin, np.percentile(pb, 97) + margin
-    p1, p2 = a_star * u + b_lo * v, a_star * u + b_hi * v
-    p1 = np.clip(p1, [0, 0], [width - 1, height - 1])
-    p2 = np.clip(p2, [0, 0], [width - 1, height - 1])
-    if p1[0] > p2[0] or (p1[0] == p2[0] and p1[1] > p2[1]):
-        p1, p2 = p2, p1
-    seg = p2 - p1
-    n_plus = np.array([-seg[1], seg[0]])      # côté « + » du compteur
-    # ---- les deux sens
+
+def _image_dir(u) -> str:
+    if abs(u[1]) >= abs(u[0]):
+        return "vers le bas" if u[1] > 0 else "vers le haut"
+    return "vers la droite" if u[0] > 0 else "vers la gauche"
+
+
+def propose(tracks: Dict[int, np.ndarray], width: int, height: int) -> dict:
+    """Une ligne de comptage et des voies PAR SENS de circulation observé."""
+    mv = _moving(tracks)
+    if len(mv) < MIN_TRACKS:
+        raise ValueError(f"seulement {len(mv)} véhicule(s) en mouvement suivi(s) : il en faut au moins "
+                         f"{MIN_TRACKS}. Analyser plus longtemps ou choisir un passage plus chargé.")
+    u0 = _axis(mv.values())
     groups: Dict[int, List[int]] = {1: [], -1: []}
     for k, a in mv.items():
-        groups[1 if (a[-1, 1:3] - a[0, 1:3]) @ u >= 0 else -1].append(k)
-    for s in (1, -1):                         # un « sens » de moins de 15 % des pistes : bruit
-        if len(groups[s]) < 0.15 * len(mv):
-            groups[s] = []
-    growth = {s: float(np.median([_growth(mv[k]) for k in ks])) if ks else 0.0 for s, ks in groups.items()}
-    names = {}
-    if abs(u[1]) >= abs(u[0]) or (growth[1] * growth[-1] < 0):
-        for s in (1, -1):
-            g = growth[s] if groups[s] else -growth[-s]
-            names[s] = "approche" if g > 0 else "eloignement"
-        if names[1] == names[-1]:             # perspective trompeuse : on se fie au sens de l'image
-            names = {1: "descendant", -1: "montant"} if abs(u[1]) >= abs(u[0]) else \
-                {1: "vers la droite", -1: "vers la gauche"}
-    else:
-        names = {1: "vers la droite", -1: "vers la gauche"}
-    s_plus = 1 if u @ n_plus > 0 else -1
-    line = {"id": "C1", "points": [[int(round(p1[0])), int(round(p1[1]))], [int(round(p2[0])), int(round(p2[1]))]],
-            "positive_label": names[s_plus], "negative_label": names[-s_plus]}
-    # ---- voies : regroupement latéral par sens
-    lanes, lane_stats = [], []
+        groups[1 if (a[-1, 1:3] - a[0, 1:3]) @ u0 >= 0 else -1].append(k)
+    groups = {s: ks for s, ks in groups.items() if len(ks) >= max(3, 0.15 * len(mv))}
+    if not groups:
+        raise ValueError("aucun sens de circulation net : trajectoires trop désordonnées")
+    growth = {s: float(np.median([_growth(mv[k]) for k in ks])) for s, ks in groups.items()}
+    names = {s: ("approche" if g > 0 else "eloignement") for s, g in growth.items()}
+    axes = {}
     for s, ks in groups.items():
-        if len(ks) < 3:
+        ug = _axis([mv[k] for k in ks])
+        mean_d = np.mean([mv[k][-1, 1:3] - mv[k][0, 1:3] for k in ks], axis=0)
+        ug = ug if ug @ mean_d >= 0 else -ug                  # orienté dans le sens de circulation
+        if abs(ug[0]) <= np.tan(np.radians(35)) * abs(ug[1]):
+            # route vue de face : les lignes perpendiculaires au sol sont horizontales dans l'image
+            ug = np.array([0.0, np.sign(ug[1]) or 1.0])
+        axes[s] = ug
+    if len(set(names.values())) < len(names):                  # perspective trompeuse
+        names = {s: _image_dir(axes[s]) for s in groups}
+
+    lines, lanes, lane_stats, dropped = [], [], [], []
+    corners = np.array([[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]], float)
+    for s in sorted(groups, key=lambda s: -len(groups[s])):
+        ks, u = groups[s], axes[s]
+        v = np.array([-u[1], u[0]])
+        A = lambda p, u=u: p @ u          # noqa: E731
+        B = lambda p, v=v: p @ v          # noqa: E731
+        arrs = [mv[k] for k in ks]
+        pts = np.vstack([a[:, 1:3] for a in arrs])
+        hs = np.concatenate([a[:, 4] for a in arrs])
+        ws = np.concatenate([a[:, 3] for a in arrs])
+        pa = A(pts)
+        span = [(A(a[:, 1:3]).min(), A(a[:, 1:3]).max()) for a in arrs]
+        cands = np.linspace(np.percentile(pa, 10), np.percentile(pa, 90), 41)
+        band = max(float(np.median(hs)), 10.0)
+        ca = A(corners)
+        lo_i, hi_i = ca.min() + 0.10 * np.ptp(ca), ca.min() + 0.88 * np.ptp(ca)   # loin des bords
+        cov = np.array([sum(lo <= c <= hi for lo, hi in span) if lo_i <= c <= hi_i else 0 for c in cands])
+        if cov.max() == 0:
+            cov = np.array([sum(lo <= c <= hi for lo, hi in span) for c in cands])
+        size = np.array([np.median(hs[np.abs(pa - c) < band]) if (np.abs(pa - c) < band).any() else 0
+                         for c in cands])
+        ok = cov >= 0.85 * cov.max()
+        a_star = float(cands[ok][np.argmax(size[ok])])
+        near = np.abs(pa - a_star) < 2 * band
+        pb = B(pts[near])
+        margin = 0.6 * float(np.median(ws[near]))
+        p1 = a_star * u + (np.percentile(pb, 3) - margin) * v
+        p2 = a_star * u + (np.percentile(pb, 97) + margin) * v
+        p1 = np.clip(p1, [0, 0], [width - 1, height - 1])
+        p2 = np.clip(p2, [0, 0], [width - 1, height - 1])
+        if p1[0] > p2[0] or (p1[0] == p2[0] and p1[1] > p2[1]):
+            p1, p2 = p2, p1
+        seg = p2 - p1
+        n_plus = np.array([-seg[1], seg[0]])
+        pos, neg = (names[s], "contresens") if u @ n_plus > 0 else ("contresens", names[s])
+        if any(_overlap(p1, p2, np.array(l["points"][0], float), np.array(l["points"][1], float), band) > 0.5
+               for l in lines):
+            # cette ligne recouvre celle d'un sens plus fréquent : mêmes véhicules comptés deux fois
+            # -> sens écarté (souvent des pistes parasites)
+            dropped.append(f"{names[s]} ({len(ks)} pistes, recouvre la ligne d'un sens plus fréquent)")
             continue
+        lines.append({"id": f"C{len(lines) + 1}",
+                      "points": [[int(round(p1[0])), int(round(p1[1]))], [int(round(p2[0])), int(round(p2[1]))]],
+                      "positive_label": pos, "negative_label": neg})
+        # voies de ce sens : regroupement des positions latérales au niveau de la ligne
         b_at = []
-        for k in ks:
-            a = mv[k]
+        for a in arrs:
             i = int(np.argmin(np.abs(A(a[:, 1:3]) - a_star)))
             b_at.append(B(a[i, 1:3]))
         order = np.argsort(b_at)
         b_sorted = np.array(b_at)[order]
-        wmed = float(np.median([np.median(mv[k][:, 3]) for k in ks]))
+        wmed = float(np.median([np.median(a[:, 3]) for a in arrs]))
         clusters, cur = [], [order[0]]
         for i in range(1, len(order)):
             if b_sorted[i] - b_sorted[i - 1] > 0.5 * wmed:
@@ -165,26 +182,24 @@ def propose(tracks: Dict[int, np.ndarray], width: int, height: int) -> dict:
         clusters = [[ks[i] for i in c] for c in clusters if len(c) >= max(3, 0.08 * len(ks))]
         if not clusters:
             continue
-        lane_polys = _lane_polygons(clusters, mv, A, B, u, v)
-        for c, poly in zip(clusters, lane_polys):
+        for c, poly in zip(clusters, _lane_polygons(clusters, mv, A, B, u, v)):
             if poly is None:
                 continue
             left, right, centers = poly
-            flow = centers if s == 1 else centers[::-1]
             lanes.append({"polygon": [[int(round(x)), int(round(y))] for x, y in left + right[::-1]],
-                          "flow": [[int(round(flow[0][0])), int(round(flow[0][1]))],
-                                   [int(round(flow[-1][0])), int(round(flow[-1][1]))]],
+                          "flow": [[int(round(centers[0][0])), int(round(centers[0][1]))],
+                                   [int(round(centers[-1][0])), int(round(centers[-1][1]))]],
                           "speed_limit_kmh": 50.0, "stop_anomalous": True})
             lane_stats.append({"sens": names[s], "pistes": len(c)})
+    out_lanes = []
     for i, ln in enumerate(lanes, 1):
-        ln["id"] = f"L{i}"
-        lane_stats[i - 1]["id"] = ln["id"]
-    lanes = [{"id": l["id"], **{k: v for k, v in l.items() if k != "id"}} for l in lanes]
-    for ln in lanes:                          # bornage à l'image
+        lane_stats[i - 1]["id"] = f"L{i}"
         ln["polygon"] = [[min(max(x, 0), width - 1), min(max(y, 0), height - 1)] for x, y in ln["polygon"]]
-    return {"lanes": lanes, "lines": [line], "no_stopping_zones": [], "traffic_lights": [],
-            "stats": {"pistes_en_mouvement": len(mv), "pistes_par_sens": {names[s]: len(k) for s, k in groups.items() if k},
-                      "voies": lane_stats}}
+        out_lanes.append({"id": f"L{i}", **ln})
+    return {"lanes": out_lanes, "lines": lines, "no_stopping_zones": [], "traffic_lights": [],
+            "stats": {"pistes_en_mouvement": len(mv),
+                      "pistes_par_sens": {names[s]: len(k) for s, k in groups.items()},
+                      "voies": lane_stats, "sens_ecartes": dropped}}
 
 
 def _lane_polygons(clusters, mv, A, B, u, v, n_slices: int = 6):
@@ -259,7 +274,7 @@ def run_autozones(config_path: str, seconds: float = 30.0, out: Optional[str] = 
     out.write_text(json.dumps(prop, ensure_ascii=False, indent=1), encoding="utf-8")
     st = prop["stats"]
     print(f"Proposition écrite : {out}\n  {st['pistes_en_mouvement']} véhicules en mouvement ; "
-          f"sens : {st['pistes_par_sens']} ; {len(prop['lanes'])} voie(s) ; ligne C1 "
-          f"{prop['lines'][0]['points']} (+ = {prop['lines'][0]['positive_label']})", flush=True)
+          f"sens : {st['pistes_par_sens']} ; {len(prop['lanes'])} voie(s) ; lignes : "
+          + " ; ".join(f"{l['id']} {l['points']} (+ = {l['positive_label']})" for l in prop["lines"]), flush=True)
     print("À VÉRIFIER dans l'éditeur de zones avant d'enregistrer.", flush=True)
     return prop

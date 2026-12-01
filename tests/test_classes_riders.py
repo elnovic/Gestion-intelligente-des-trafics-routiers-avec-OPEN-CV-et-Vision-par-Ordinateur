@@ -43,3 +43,8 @@ def test_zone_errors_in_french():
     except ValidationError as exc:
         msg = explain_errors(exc, data)
     assert msg.startswith("Voie L1 (flèche du sens)") and "retracer" in msg
+
+
+def test_rider_keep_excludes_cyclists():
+    xyxy = np.array([[100, 100, 140, 200], [95, 140, 150, 210]], float)   # personne sur un vélo
+    assert rider_keep(xyxy, np.array([0, 1])).tolist() == []

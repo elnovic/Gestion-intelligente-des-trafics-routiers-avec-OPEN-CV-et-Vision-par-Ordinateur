@@ -59,6 +59,10 @@ def counting_metrics(gt: List[dict], sys: List[dict], exclude: Sequence[Sequence
     res["speed_samples"] = len(errs)
     cls_ok = [g["cls"] == s["cls"] or {g["cls"], s["cls"]} <= {"bus", "truck"} for g, s in pairs]
     res["class_accuracy"] = round(float(np.mean(cls_ok)), 4) if cls_ok else None
+    res["class_matched"] = len(cls_ok)
+    res["class_errors"] = [{"t": round(g["t"], 2), "ref": g["cls"], "sys": s["cls"]}
+                           for (g, s), ok in zip(pairs, cls_ok) if not ok]
+    res["missed_cls"] = [{"t": round(g["t"], 2), "ref": g.get("cls")} for g in gt if id(g) not in mg]
     return res
 
 

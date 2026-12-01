@@ -136,3 +136,22 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
 ## 01/12/2026 — Première collecte TfL de nuit (00:12 – 01:07 heure de Londres)
 - 8 caméras, 12 passages espacés de 5 min : 67 extraits (≈ 10 s chacun, soit ≈ 11 min de vidéo
   de nuit). Renouvellement inégal selon les caméras (motif 8 / 7 / 2 nouveaux extraits par passage).
+
+## 01/12/2026 — Catégories et motards, clip Pexels n° 16922592 (réglage, référence Elnovic : 40)
+Analyse à 15 img/s, YOLO26n 640 sur xpu (GPU.0), commit c43724d, 31,0 s de vidéo de jour.
+
+| Variante | Comptés | Oubliés (t) | En trop | Rappel | Précision | img/s (1 caméra) |
+|---|---|---|---|---|---|---|
+| F : vote pondéré par la surface (nouveau défaut) | 38 | 2 (18,59 ; 30,0) | 0 | 0,95 | 1,0 | 13,78 |
+| G : F + motards | 39 | 1 (instant non relevé : rapport coupé sur la capture) | 0 | 0,975 | 1,0 | 12,2 |
+| H : ancien vote (confiance seule) | 38 | 2 | 0 | 0,95 | 1,0 | 14,42 |
+
+- F et H ne diffèrent que par la catégorie, que le rapport n'affichait pas encore : l'effet du
+  vote pondéré **n'est pas mesuré** (à refaire avec la section « Catégories » du rapport).
+- G : un véhicule oublié de plus est retrouvé, sans comptage en trop, sur CE clip. Un seul clip
+  de réglage : pas de conclusion générale ; à vérifier sur les clips de test, en particulier
+  avec des piétons et des cyclistes.
+- Diagnostic image par image (`tools/voir_detections.py`) : la moto vue de dos est détectée
+  « motorcycle » à 0,19 / 0,22 / 0,34 (21,6 / 22,0 / 22,4 s), sous le seuil de 0,25 aux deux
+  premiers instants, alors que le motard est détecté « person » à 0,34 / 0,45 / 0,49. Les deux
+  camions sont « truck » quand ils sont proches (0,73 à 16,8 s ; 0,53 à 25,2 s).

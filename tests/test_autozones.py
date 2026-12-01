@@ -26,11 +26,18 @@ def _road(seed=0):
 
 def test_propose_line_directions_and_lanes():
     p = propose(_road(), 960, 540)
-    (a, b), = [ln["points"] for ln in p["lines"]]
-    assert a[1] == b[1] and 150 < a[1] < 470                     # ligne horizontale, dans l'image
-    assert a[0] < 300 and b[0] > 660                              # traverse les 4 voies
-    assert {p["lines"][0]["positive_label"], p["lines"][0]["negative_label"]} == {"approche", "eloignement"}
-    assert p["lines"][0]["positive_label"] == "approche"          # vers le bas = côté « + »
+    assert len(p["lines"]) == 2                                   # une ligne par sens
+    by = {}
+    for ln in p["lines"]:
+        (a, b) = ln["points"]
+        assert a[1] == b[1] and 150 < a[1] < 470                  # horizontale, dans l'image
+        name = ln["positive_label"] if ln["negative_label"] == "contresens" else ln["negative_label"]
+        by[name] = (a, b, ln)
+    assert set(by) == {"approche", "eloignement"}
+    a, b, ln = by["approche"]
+    assert ln["positive_label"] == "approche" and b[0] < 520      # vers le bas = côté « + », moitié gauche
+    a, b, ln = by["eloignement"]
+    assert ln["negative_label"] == "eloignement" and a[0] > 440   # vers le haut = côté « − », moitié droite
     assert len(p["lanes"]) == 4
     flows = sorted((ln["flow"][1][1] - ln["flow"][0][1]) > 0 for ln in p["lanes"])
     assert flows == [False, False, True, True]
