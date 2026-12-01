@@ -50,6 +50,25 @@ def nested_keep(xyxy: np.ndarray, cls: np.ndarray, thr: float) -> np.ndarray:
     return np.nonzero(keep)[0]
 
 
+def rider_keep(xyxy: np.ndarray, cls: np.ndarray, thr: float = 0.3) -> np.ndarray:
+    """Indices à garder : une personne qui recouvre un véhicule (conducteur, passager, motard déjà
+    détecté avec sa moto) est supprimée pour ne pas créer une seconde piste."""
+    n = len(xyxy)
+    keep = np.ones(n, bool)
+    veh = [i for i in range(n) if int(cls[i]) in VEHICLE_IDS]
+    for j in range(n):
+        if int(cls[j]) != 0:
+            continue
+        a = max(xyxy[j, 2] - xyxy[j, 0], 0) * max(xyxy[j, 3] - xyxy[j, 1], 0)
+        for i in veh:
+            w = min(xyxy[i, 2], xyxy[j, 2]) - max(xyxy[i, 0], xyxy[j, 0])
+            h = min(xyxy[i, 3], xyxy[j, 3]) - max(xyxy[i, 1], xyxy[j, 1])
+            if a > 0 and w > 0 and h > 0 and w * h / a >= thr:
+                keep[j] = False
+                break
+    return np.nonzero(keep)[0]
+
+
 def openvino_dir(model_path, imgsz: int, int8: bool = False) -> Path:
     p = Path(model_path)
     return p.with_name(f"{p.stem}_{imgsz}{'_int8' if int8 else ''}_openvino_model")
@@ -93,7 +112,7 @@ class YoloTracker(DetectorTracker):
             path = ov_dir
         self._path = path
         self.model = YOLO(str(path), task="detect")
-        self.classes = [2, 3, 5, 7] + ([9] if cfg.detect_traffic_lights else [])
+        self.classes = [2, 3, 5, 7] + ([9] if cfg.detect_traffic_lights else []) + ([0] if cfg.riders else [])
         self._install_nested_filter()
         self.devices = self._device_chain(cfg)
         self.device = self.devices[0]
@@ -107,9 +126,10 @@ class YoloTracker(DetectorTracker):
         version, le filtre est appliqué après le suivi (voir ``update``).
         """
         self._prefilter_ok = False
-        if self.cfg.containment_thr <= 0:
+        if self.cfg.containment_thr <= 0 and not self.cfg.riders:
             return
         thr = self.cfg.containment_thr
+        riders = self.cfg.riders
 
         def _cb(predictor):
             try:
@@ -117,7 +137,10 @@ class YoloTracker(DetectorTracker):
                     b = r.boxes
                     if b is None or len(b) < 2:
                         continue
-                    keep = nested_keep(b.xyxy.cpu().numpy(), b.cls.cpu().numpy(), thr)
+                    xy, cl = b.xyxy.cpu().numpy(), b.cls.cpu().numpy()
+                    keep = nested_keep(xy, cl, thr)
+                    if riders:
+                        keep = keep[rider_keep(xy[keep], cl[keep])]
                     if len(keep) < len(b):
                         predictor.results[i] = r[keep.tolist()]
                 self._prefilter_ok = True
@@ -158,9 +181,11 @@ class YoloTracker(DetectorTracker):
                 if not self._announced:
                     self._announced = True
                     log.warning("détection YOLO active : modèle %s, périphérique « %s », NMS sans catégorie %s, "
-                                "cadres imbriqués >= %.2f supprimés (%s)", self._path, self.device,
+                                "cadres imbriqués >= %.2f supprimés (%s), vote de catégorie « %s », motards %s",
+                                self._path, self.device,
                                 "oui" if self.cfg.agnostic_nms else "non", self.cfg.containment_thr,
-                                "avant le suivi" if self._prefilter_ok else "après le suivi")
+                                "avant le suivi" if self._prefilter_ok else "après le suivi",
+                                self.cfg.class_vote, "oui" if self.cfg.riders else "non")
                 break
             except Exception as exc:   # repli automatique GPU -> CPU (D2)
                 idx = self.devices.index(self.device)
@@ -183,8 +208,12 @@ class YoloTracker(DetectorTracker):
             keep = nested_keep(xyxy, cls, self.cfg.containment_thr)
             xyxy, cls, conf = xyxy[keep], cls[keep], conf[keep]
             ids = [ids[i] for i in keep]
+        if self.cfg.riders:
+            keep = rider_keep(xyxy, cls)
+            xyxy, cls, conf = xyxy[keep], cls[keep], conf[keep]
+            ids = [ids[i] for i in keep]
         for box, c, p, tid in zip(xyxy, cls, conf, ids):
-            name = COCO_TO_CLASS.get(int(c))
+            name = "person" if int(c) == 0 and self.cfg.riders else COCO_TO_CLASS.get(int(c))
             if name is None:
                 continue
             det = Detection(tuple(float(v) for v in box), name, float(p),

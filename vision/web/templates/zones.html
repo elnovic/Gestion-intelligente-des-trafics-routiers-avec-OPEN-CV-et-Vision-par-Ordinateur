@@ -68,7 +68,9 @@ function cancel(){ tool=null; step=null; pts=[]; document.querySelectorAll('[dat
 function pt(ev){ const r=svg.getBoundingClientRect(); return [Math.round((ev.clientX-r.left)*W/r.width), Math.round((ev.clientY-r.top)*H/r.height)]; }
 svg.addEventListener('click',ev=>{
   if(!tool) return;
-  pts.push(pt(ev));
+  const q=pt(ev), last=pts[pts.length-1], tol=Math.max(6,W/150);
+  if(last && Math.hypot(q[0]-last[0],q[1]-last[1])<tol) return;   // double-clic ou clic répété : ignoré
+  pts.push(q);
   if(step==='seg' && pts.length===2){
     if(pts[0][0]>pts[1][0]) pts.reverse();
     G.lines.push({id:nextId('C'),points:pts,positive_label:'sens +',negative_label:'sens -'}); sel='lines:'+(G.lines.length-1); cancel(); list(); return;
@@ -82,7 +84,7 @@ svg.addEventListener('click',ev=>{
   }
   draw();
 });
-svg.addEventListener('dblclick',ev=>{ ev.preventDefault(); if(step==='poly'){ pts.pop(); closePoly(); } });
+svg.addEventListener('dblclick',ev=>{ ev.preventDefault(); if(step==='poly') closePoly(); });
 document.addEventListener('keydown',ev=>{
   if(ev.target.tagName==='INPUT') return;
   if(ev.key==='Escape') cancel();

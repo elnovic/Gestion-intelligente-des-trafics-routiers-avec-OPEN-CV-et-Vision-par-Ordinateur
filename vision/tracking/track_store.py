@@ -40,9 +40,14 @@ class Track:
     fired: set = field(default_factory=set)       # (règle) déjà déclenchées : une fois par type
     crossed: set = field(default_factory=set)     # lignes déjà franchies
 
+    rider: bool = False                     # personne reconnue comme motard (option detector.riders)
+
     @property
     def cls(self) -> str:
-        return self.class_votes.most_common(1)[0][0] if self.class_votes else "car"
+        top = self.class_votes.most_common(1)[0][0] if self.class_votes else "car"
+        if top == "person":
+            return "motorcycle" if self.rider else "person"
+        return top
 
     @property
     def last(self) -> TrackPoint:
@@ -77,11 +82,14 @@ def _regress_velocity(ts: np.ndarray, xy: np.ndarray) -> np.ndarray:
 
 class TrackStore:
     def __init__(self, speed_window_s: float = 1.5, min_span_s: float = 0.5,
-                 forget_after_s: float = 2.0, max_speed_ms: float = 70.0):
+                 forget_after_s: float = 2.0, max_speed_ms: float = 70.0, class_vote: str = "area",
+                 rider_min_speed_h: float = 1.2):
         self.speed_window_s = speed_window_s
         self.min_span_s = min_span_s
         self.forget_after_s = forget_after_s
         self.max_speed_ms = max_speed_ms       # au-delà : discontinuité (saut d'image, mauvaise association)
+        self.class_vote = class_vote
+        self.rider_min_speed_h = rider_min_speed_h
         self.tracks: Dict[int, Track] = {}
         self.calibration: Optional[GroundCalibration] = None
         self.finished: List[Track] = []        # pistes terminées (évaluation)
@@ -119,9 +127,15 @@ class TrackStore:
                 tr.speed_kmh = None
                 tr.rule_state.clear()
             tr.points.append(TrackPoint(t, d.bottom_center, g, d.box))
-            tr.class_votes[d.cls] += d.conf
+            x1, y1, x2, y2 = d.box
+            area = max(x2 - x1, 1.0) * max(y2 - y1, 1.0)
+            tr.class_votes[d.cls] += d.conf * area if self.class_vote == "area" else d.conf
             tr.last_t, tr.conf = t, d.conf
             self._estimate_speed(tr)
+            if d.cls == "person" and len(tr.points) >= 3:
+                hs = [p.box[3] - p.box[1] for p in list(tr.points)[-8:] if p.box is not None]
+                h = float(np.median(hs)) if hs else 0.0
+                tr.rider = h > 0 and tr.px_speed / h >= self.rider_min_speed_h
             seen.append(tr)
         return seen
 

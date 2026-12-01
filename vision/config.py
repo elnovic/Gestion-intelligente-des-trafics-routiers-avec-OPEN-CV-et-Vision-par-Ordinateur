@@ -63,6 +63,14 @@ class DetectorCfg(_Strict):
     containment_thr: float = Field(0.8, ge=0, le=1, description="Supprime un véhicule dont le cadre est "
                                    "contenu à ce taux dans un cadre plus grand (0 = désactivé)")
     detect_traffic_lights: bool = True
+    class_vote: Literal["area", "conf"] = Field(
+        "area", description="Catégorie d'une piste : vote pondéré par confiance x surface du cadre "
+        "(les vues proches, plus fiables, l'emportent) ; « conf » = ancien vote par confiance seule")
+    riders: bool = Field(False, description="Compter comme moto une personne détectée sur la chaussée "
+                         "qui se déplace vite (motard vu de dos que le modèle ne classe pas « moto »)")
+    rider_min_speed_h: float = Field(1.2, gt=0, description="Vitesse minimale dans l'image, en hauteurs "
+                                     "de cadre par seconde, pour qu'une personne soit un motard "
+                                     "(piéton ~0,8 ; moto qui s'éloigne ~2)")
     # backend OpenCV
     min_area_px: int = 120
     bg_threshold: int = 28
