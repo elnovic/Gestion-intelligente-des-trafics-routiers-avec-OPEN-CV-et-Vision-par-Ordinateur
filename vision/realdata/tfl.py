@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -132,7 +133,11 @@ def collect(camera_ids: List[str], every_s: float = 300, rounds: int = 12, out_d
     for cid in camera_ids:
         key = cid if cid.startswith("JamCams_") else f"JamCams_{cid}"
         if key not in allc:
-            print(f"caméra inconnue : {cid}")
+            hint = ""
+            if not re.fullmatch(r"\d{5}\.\d{5}", key.replace("JamCams_", "")):
+                hint = (" — format attendu 00001.07450 ; sous PowerShell, mettre la liste ENTRE GUILLEMETS "
+                        "(sinon 00001.07450 devient le nombre 1.0745)")
+            print(f"caméra inconnue : {cid}{hint}")
             continue
         wanted.append(allc[key])
         if config_dir:

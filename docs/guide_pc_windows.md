@@ -140,7 +140,8 @@ extraits d'environ 10 s (352×288, 25 img/s) renouvelés toutes les quelques min
 
 ```powershell
 python -m vision tfl list --search "rd"              # liste des caméras disponibles
-python -m vision tfl collect --cameras 00001.07450,00001.02151 --every 300 --rounds 12
+python -m vision tfl collect --cameras "00001.07450,00001.02151" --every 300 --rounds 12   # guillemets obligatoires
+python tools\mosaic.py                               # une vignette par caméra pour trier les vues
 ```
 Un passage toutes les 5 min pendant 1 h : 12 extraits par caméra, rangés dans
 `data\clips\tfl_<id>\` et ajoutés au catalogue ; une fiche caméra de départ est créée dans
