@@ -243,6 +243,9 @@ def cmd_discover(a):
     when = time.strftime("%d/%m/%Y %H:%M", time.localtime(data["fetched"]))
     print(f"Portail {a.portal} (liste du {when}) : {len(allc)} vue(s) de caméra, dont {len(vids)} avec flux vidéo "
           f"et {len(allc) - len(vids)} avec image fixe seulement (inutilisables pour le suivi).")
+    if allc and not vids:
+        print("Ce portail ne fournit aucun flux vidéo par son API. Essayer --portal ca (Caltrans, sans clé) "
+              "ou --portal ny (clé 511NY dans TRAFIC_511_NY_KEY).")
     if a.fields:
         print("Champs reçus — caméra :", ", ".join(data["fields"]["camera"]))
         print("Champs reçus — vue    :", ", ".join(data["fields"]["vue"]))

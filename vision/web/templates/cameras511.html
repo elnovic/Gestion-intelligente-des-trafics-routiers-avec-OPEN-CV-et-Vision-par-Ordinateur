@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Caméras 511{% endblock %}
 {% block content %}
-<h1>Caméras publiques 511</h1>
-<div class="flash small">Flux publics américains, analysés sur ce PC <b>sans être rediffusés</b> ; seules les mesures et les preuves floutées sont gardées. Prototype de recherche, pas un outil de verbalisation.</div>
+<h1>Caméras publiques (511, Caltrans)</h1>
+<div class="flash small">Flux publics américains (Caltrans : données ouvertes, sans clé ; portails 511 : clé développeur), analysés sur ce PC <b>sans être rediffusés</b> ; seules les mesures et les preuves floutées sont gardées. Prototype de recherche, pas un outil de verbalisation.</div>
 <div class="card" style="margin-bottom:14px">
   <form class="inline" method="get">
     <label>Portail<select name="portal" onchange="this.form.submit()">{% for k, u in portals.items() %}<option value="{{ k }}" {{ 'selected' if k==portal }}>{{ u.split('//')[-1] }}</option>{% endfor %}</select></label>
@@ -11,6 +11,7 @@
   <form method="post" action="{{ url_for('cameras511_refresh') }}" class="inline" style="margin-top:10px">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="portal" value="{{ portal }}">
     <button {{ 'disabled' if not has_key }}>Actualiser la liste depuis l'API</button>
+    {% if data and data.cameras and not (data.cameras|selectattr('video_url')|list) %}<div class="sev-high small">Ce portail ne fournit aucun flux vidéo par son API (images fixes seulement) : choisir Caltrans (cwwp2.dot.ca.gov) ou 511NY.</div>{% endif %}
     <span class="small muted">{% if data %}Liste du {{ fmt_ts(data.fetched) }} : {{ data.cameras|length }} vues, dont {{ data.cameras|selectattr('video_url')|list|length }} avec flux vidéo.{% else %}Pas encore de liste.{% endif %}
     {% if not has_key %}<span class="sev-high">Clé absente : variable d'environnement <span class="mono">{{ key_env }}</span> non définie pour ce site (la définir avec setx, rouvrir PowerShell, relancer le site).</span>{% endif %}</span>
   </form>

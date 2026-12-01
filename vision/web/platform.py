@@ -212,7 +212,7 @@ def register_platform(app, ctx: dict) -> None:
         have = {cid for cid in cameras()}
         return render_template("cameras511.html", portal=portal, portals=d5.KNOWN_PORTALS, q=q, data=data,
                                found=found[:200], n_found=len(found), have=have, stub_id=d5.stub_id,
-                               key_env=d5.key_env(portal), has_key=bool(os.environ.get(d5.key_env(portal))))
+                               key_env=d5.key_env(portal), has_key=portal in d5.NO_KEY or bool(os.environ.get(d5.key_env(portal))))
 
     @app.route("/cameras511/refresh", methods=["POST"])
     @login_required("admin")

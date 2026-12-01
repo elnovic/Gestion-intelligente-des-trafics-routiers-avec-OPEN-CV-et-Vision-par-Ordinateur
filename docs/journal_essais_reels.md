@@ -155,3 +155,12 @@ Analyse à 15 img/s, YOLO26n 640 sur xpu (GPU.0), commit c43724d, 31,0 s de vid�
   « motorcycle » à 0,19 / 0,22 / 0,34 (21,6 / 22,0 / 22,4 s), sous le seuil de 0,25 aux deux
   premiers instants, alors que le motard est détecté « person » à 0,34 / 0,45 / 0,49. Les deux
   camions sont « truck » quand ils sont proches (0,73 à 16,8 s ; 0,53 à 25,2 s).
+
+## 01/12/2026 — API 511GA (clé développeur reçue)
+- `discover --portal ga --refresh --fields` (19:09 et 19:11, heure du PC) : 4331 vues de caméra,
+  **0 avec flux vidéo**. Champs reçus — caméra : Direction, Id, Latitude, Location, Longitude,
+  Name, Roadway, SortOrder, Source, SourceId, Views ; vue : Description, Id, SortId, Status, Url.
+  Pas de champ VideoUrl, alors que l'exemple de la documentation de 511GA en montre un :
+  l'API ne fournit aujourd'hui que des images fixes, inutilisables pour le suivi et le comptage.
+- Suite : Caltrans (données ouvertes CWWP2, champ `streamingVideoURL`, sans clé) et 511NY
+  (champ `VideoUrl` documenté, clé à demander).
