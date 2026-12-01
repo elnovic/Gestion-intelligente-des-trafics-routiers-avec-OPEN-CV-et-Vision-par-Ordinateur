@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block title %}Caméras 511{% endblock %}
+{% block content %}
+<h1>Caméras publiques 511</h1>
+<div class="flash small">Flux publics américains, analysés sur ce PC <b>sans être rediffusés</b> ; seules les mesures et les preuves floutées sont gardées. Prototype de recherche, pas un outil de verbalisation.</div>
+<div class="card" style="margin-bottom:14px">
+  <form class="inline" method="get">
+    <label>Portail<select name="portal" onchange="this.form.submit()">{% for k, u in portals.items() %}<option value="{{ k }}" {{ 'selected' if k==portal }}>{{ u.split('//')[-1] }}</option>{% endfor %}</select></label>
+    <label>Rechercher (route, ville, sens)<input name="q" value="{{ q }}" placeholder="ex. I-75 Atlanta" style="min-width:260px"></label>
+    <button type="submit">Chercher</button>
+  </form>
+  <form method="post" action="{{ url_for('cameras511_refresh') }}" class="inline" style="margin-top:10px">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="portal" value="{{ portal }}">
+    <button {{ 'disabled' if not has_key }}>Actualiser la liste depuis l'API</button>
+    <span class="small muted">{% if data %}Liste du {{ fmt_ts(data.fetched) }} : {{ data.cameras|length }} vues, dont {{ data.cameras|selectattr('video_url')|list|length }} avec flux vidéo.{% else %}Pas encore de liste.{% endif %}
+    {% if not has_key %}<span class="sev-high">Clé absente : variable d'environnement <span class="mono">{{ key_env }}</span> non définie pour ce site (la définir avec setx, rouvrir PowerShell, relancer le site).</span>{% endif %}</span>
+  </form>
+</div>
+{% if data %}
+<div class="card">
+<p class="small muted">{{ n_found }} caméra(s) avec flux vidéo{% if q %} pour « {{ q }} »{% endif %}{% if n_found > 200 %} — 200 premières affichées, préciser la recherche{% endif %}. « Tester » vérifie que le flux se lit depuis ce PC ; « Ajouter » crée la fiche et lance la proposition automatique des zones.</p>
+<table><thead><tr><th>Id</th><th>Nom</th><th>Route</th><th>Sens</th><th>Aperçu</th><th>Lecture</th><th></th></tr></thead><tbody>
+{% for c in found %}
+<tr>
+  <td class="mono small">{{ c.id }}</td><td>{{ c.name }}</td><td class="small">{{ c.roadway }}</td><td class="small">{{ c.direction }}</td>
+  <td>{% if c.image_url %}<a class="small" href="{{ c.image_url }}" target="_blank" rel="noopener">image</a>{% endif %}</td>
+  <td class="small" id="p{{ loop.index }}"><button onclick="probe('{{ c.id }}','p{{ loop.index }}')">Tester</button></td>
+  <td>{% if stub_id(c) in have %}<a class="btn" href="{{ url_for('zones', camera_id=stub_id(c)) }}">Déjà ajoutée</a>{% else %}
+    <form method="post" action="{{ url_for('cameras511_add') }}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Vérification du flux…'"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="portal" value="{{ portal }}"><input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="q" value="{{ q }}"><button class="primary">Ajouter</button></form>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="7" class="muted">Aucune caméra avec flux vidéo{% if q %} pour cette recherche{% endif %}.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+async function probe(id, cell){
+  const td=document.getElementById(cell); td.textContent='test… (jusqu\'à 30 s)';
+  const r=await post('/api/cameras511/probe',{portal:{{ portal|tojson }},id});
+  td.innerHTML = r.ok ? `<span style="color:var(--ok)">lisible</span> ${r.width}×${r.height}, ${r.fps} img/s` : `<span class="sev-high">illisible</span> ${esc(r.error||'')}`;
+}
+</script>
+{% endblock %}

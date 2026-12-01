@@ -15,6 +15,7 @@
     <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}">Tableau de bord</a>
     <a href="{{ url_for('alerts') }}" class="{{ 'on' if ep in ('alerts','alert') }}">Alertes{% if nb_new %}<span class="badge">{{ nb_new }}</span>{% endif %}</a>
     <a href="{{ url_for('videos') }}" class="{{ 'on' if ep in ('videos','zones','camera_page','results') }}">Vidéos et caméras</a>
+    {% if user.role == 'admin' %}<a href="{{ url_for('cameras511') }}" class="{{ 'on' if ep=='cameras511' }}">Caméras 511</a>{% endif %}
     <a href="{{ url_for('history') }}" class="{{ 'on' if ep=='history' }}">Historique</a>
     <a href="{{ url_for('reports') }}" class="{{ 'on' if ep in ('reports','report') }}">Rapports</a>
     {% if user.role == 'admin' %}

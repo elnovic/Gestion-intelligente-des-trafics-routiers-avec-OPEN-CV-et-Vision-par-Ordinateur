@@ -99,7 +99,7 @@ def record_schedule(uri: str, camera_id: str, every_s: float, count: int, **kw) 
             time.sleep(max(0.0, every_s - (time.monotonic() - t0)))
 
 
-def resolve_511(portal: str, key: str, camera_id_511: str) -> Optional[str]:
+def resolve_511(portal: str, key: Optional[str], camera_id_511: str) -> Optional[str]:
     """Retrouve l'URL actuelle d'une caméra (les URL des flux 511 changent parfois)."""
     from ..sources.discovery_511 import discover
     for c in discover(portal, key):

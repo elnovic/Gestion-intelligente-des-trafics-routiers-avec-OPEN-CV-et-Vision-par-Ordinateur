@@ -21,6 +21,7 @@ Commandes :
 from __future__ import annotations
 
 import argparse
+import time
 import json
 import logging
 import sys
@@ -231,14 +232,31 @@ def cmd_export(a):
 
 
 def cmd_discover(a):
-    from .sources.discovery_511 import discover, write_camera_stub
-    cams = discover(a.portal, a.key)
-    for c in cams[: a.limit]:
-        print(f"{c.id:>10}  {c.name[:60]:60}  {c.video_url}")
-        if a.write:
-            print("   ->", write_camera_stub(c, a.write))
-    print(f"{len(cams)} caméra(s) avec flux vidéo")
-
+    from .sources import discovery_511 as d5
+    try:
+        data = d5.refresh_cache(a.portal, a.key) if (a.refresh or d5.load_cache(a.portal) is None) \
+            else d5.load_cache(a.portal)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc))
+    allc = data["cameras"]
+    vids = [c for c in allc if c.get("video_url")]
+    when = time.strftime("%d/%m/%Y %H:%M", time.localtime(data["fetched"]))
+    print(f"Portail {a.portal} (liste du {when}) : {len(allc)} vue(s) de caméra, dont {len(vids)} avec flux vidéo "
+          f"et {len(allc) - len(vids)} avec image fixe seulement (inutilisables pour le suivi).")
+    if a.fields:
+        print("Champs reçus — caméra :", ", ".join(data["fields"]["camera"]))
+        print("Champs reçus — vue    :", ", ".join(data["fields"]["vue"]))
+    found = d5.search(allc, a.search or "", only_video=not a.all)
+    print(f"{len(found)} caméra(s) retenue(s)" + (f" pour « {a.search} »" if a.search else "") + " :")
+    for i, c in enumerate(found[: a.limit]):
+        line = f"{c['id']:>9}  {c['name'][:55]:55}  {c.get('roadway', '')[:12]:12} {c.get('direction', '')[:10]}"
+        if a.test and i < a.test and c.get("video_url"):
+            pr = d5.probe(c["video_url"])
+            line += (f"  -> lisible {pr['width']}x{pr['height']} {pr['fps']} img/s" if pr["ok"]
+                     else f"  -> ILLISIBLE ({pr['error']})")
+        print(line)
+        if a.write and c.get("video_url"):
+            print("     fiche :", d5.write_camera_stub(c, a.write))
 
 
 def cmd_purge(a):
@@ -280,8 +298,8 @@ def main(argv=None):
     s = sub.add_parser("collect")
     s.add_argument("--camera-id", required=True, help="identifiant de la caméra (= nom de sa fiche)")
     s.add_argument("--uri", help="URL .m3u8 / rtsp")
-    s.add_argument("--portal", help="ou : portail 511 (wi, ga, ny, la...) + --key + --camera-511")
-    s.add_argument("--key")
+    s.add_argument("--portal", help="ou : portail 511 (ga, ny...) + --camera-511 (clé : TRAFIC_511_<PORTAIL>_KEY)")
+    s.add_argument("--key", help=argparse.SUPPRESS)
     s.add_argument("--camera-511")
     s.add_argument("--duration", type=float, default=1800, help="durée de chaque session (s)")
     s.add_argument("--segment", type=int, default=600, help="durée d'un clip (s)")
@@ -375,11 +393,16 @@ def main(argv=None):
     s.add_argument("--int8", action="store_true")
     s.set_defaults(func=cmd_export)
 
-    s = sub.add_parser("discover")
-    s.add_argument("--portal", default="ny")
-    s.add_argument("--key", required=True)
-    s.add_argument("--limit", type=int, default=50)
-    s.add_argument("--write", help="dossier où créer les fiches YAML")
+    s = sub.add_parser("discover", help="caméras d'un portail 511 (clé dans TRAFIC_511_<PORTAIL>_KEY)")
+    s.add_argument("--portal", default="ga")
+    s.add_argument("--key", help=argparse.SUPPRESS)          # déconseillé : la clé resterait dans l'historique
+    s.add_argument("--refresh", action="store_true", help="rappeler l'API (sinon : liste gardée en cache)")
+    s.add_argument("--search", help="mots à chercher dans le nom, la route, le sens (ex. \"I-75 Atlanta\")")
+    s.add_argument("--all", action="store_true", help="inclure les caméras sans flux vidéo")
+    s.add_argument("--fields", action="store_true", help="afficher les noms des champs reçus de l'API")
+    s.add_argument("--test", type=int, default=0, help="tester la lecture des N premiers flux (ffprobe)")
+    s.add_argument("--limit", type=int, default=30)
+    s.add_argument("--write", help="dossier où créer les fiches YAML (ex. configs/cameras)")
     s.set_defaults(func=cmd_discover)
 
 
