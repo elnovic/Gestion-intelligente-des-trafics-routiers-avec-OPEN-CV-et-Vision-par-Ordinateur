@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
-KINDS = {"live": "Diffusion en direct", "analyse": "Analyse complète", "stabilize": "Stabilisation"}
+KINDS = {"live": "Diffusion en direct", "analyse": "Analyse complète", "stabilize": "Stabilisation",
+         "autozones": "Proposition des zones"}
 
 
 @dataclass
@@ -60,7 +61,7 @@ class JobManager:
         self.log_dir = Path(log_dir)
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.jobs: Dict[str, Job] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     def _command(self, kind: str, config: str, camera_id: str, video: Optional[str]) -> List[str]:
         py = [sys.executable, "-m", "vision"]
@@ -71,12 +72,16 @@ class JobManager:
                          "--annotate", f"data/out/{camera_id}/annotated.webm"]
         if kind == "stabilize":
             return py + ["stabilize", "--input", video, "--update-config", config]
+        if kind == "autozones":
+            return py + ["autozones", config, "--out", f"data/out/{camera_id}/zones_proposees.json"]
         raise ValueError(kind)
 
     def running(self, camera_id: str) -> List[Job]:
         return [j for j in self.jobs.values() if j.camera_id == camera_id and j.returncode is None]
 
-    def start(self, kind: str, camera_id: str, config: str, video: Optional[str] = None) -> Job:
+    def start(self, kind: str, camera_id: str, config: str, video: Optional[str] = None,
+              then: Optional[str] = None) -> Job:
+        """``then`` : traitement à lancer automatiquement si celui-ci se termine sans erreur."""
         with self._lock:
             self.poll()
             if self.running(camera_id):
@@ -84,6 +89,7 @@ class JobManager:
             jid = uuid.uuid4().hex[:10]
             cmd = self._command(kind, config, camera_id, video)
             job = Job(jid, kind, camera_id, cmd, self.log_dir / f"{jid}.log")
+            job.then = (then, config, video) if then else None
             fh = job.log.open("w", encoding="utf-8")
             env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -110,11 +116,20 @@ class JobManager:
             self.stop(jid)
 
     def poll(self) -> None:
-        for j in self.jobs.values():
-            if j.returncode is None and j.proc is not None:
-                rc = j.proc.poll()
-                if rc is not None:
-                    j.returncode, j.ended = rc, time.time()
+        with self._lock:
+            follow = []
+            for j in list(self.jobs.values()):
+                if j.returncode is None and j.proc is not None:
+                    rc = j.proc.poll()
+                    if rc is not None:
+                        j.returncode, j.ended = rc, time.time()
+                        if rc == 0 and getattr(j, "then", None) and not getattr(j, "stopped_by_user", False):
+                            follow.append((j.camera_id, j.then))
+            for cid, (kind, config, video) in follow:
+                try:
+                    self.start(kind, cid, config, video)
+                except RuntimeError:
+                    pass
 
     def list(self) -> List[Job]:
         self.poll()

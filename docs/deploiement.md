@@ -50,8 +50,12 @@ Site seulement sur le PC, sans lien public : `.\lancer.ps1 -Local`.
 1. **Vidéos et caméras → Ajouter une vidéo** : choisir le fichier, lui donner un nom, indiquer
    son origine. Cocher « stabiliser » si elle a été filmée à la main. La vidéo est copiée dans
    `data\clips\<nom>\` (jamais envoyée sur GitHub).
-2. **Tracer les zones** (ouvert automatiquement après l'envoi) : au moins une voie ou une ligne
-   de comptage, puis « Enregistrer ».
+2. **Zones** (page ouverte automatiquement après l'envoi) : si « Proposer les zones
+   automatiquement » était coché, le système observe les véhicules pendant 30 s et propose la
+   ligne de comptage, le nom des deux sens et les voies (environ une minute). **Vérifier**,
+   corriger si besoin (✕ pour supprimer, ⇅ pour échanger les noms des sens), puis
+   « Enregistrer ». Le bouton « Proposer automatiquement » relance la proposition. La
+   calibration, les zones d'arrêt interdit et la ligne d'arrêt des feux restent à faire à la main.
 3. **Diffuser en direct** : la vidéo est lue à vitesse réelle, en boucle, comme une caméra ;
    la page de la caméra montre les détections, les mesures et les alertes.
    **Analyse complète** : toutes les images sont traitées ; la page « Résultats » donne la

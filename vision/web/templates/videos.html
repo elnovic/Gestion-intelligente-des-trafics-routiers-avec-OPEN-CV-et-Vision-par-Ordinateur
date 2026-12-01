@@ -11,6 +11,7 @@
     <label>Nom (ex. Carrefour Ganhi matin)<input name="name" required maxlength="80" style="min-width:240px"></label>
     <label>Origine (ex. filmé par Reine, Pexels…)<input name="source" maxlength="120"></label>
     <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="stabilize" value="1"> Filmée à la main : stabiliser</label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="auto" value="1" checked> Proposer les zones automatiquement</label>
     <button class="primary" type="submit">Envoyer</button>
   </form>
   <div id="prog" class="small muted"></div>
@@ -58,7 +59,7 @@
 async function startJob(kind,cid){
   const r=await post('/api/jobs/start',{kind,camera_id:cid});
   if(!r.ok){alert(r.error||'échec');return;}
-  location.href = kind==='stabilize' ? location.href : '/camera/'+cid;
+  location.href = kind==='stabilize' ? location.href : kind==='autozones' ? '/cameras/'+cid+'/zones' : '/camera/'+cid;
 }
 async function stopJob(id){ await post('/api/jobs/'+id+'/stop'); location.reload(); }
 const ST={'en cours':'s-STREAMING','arrêté':'s-STOPPED','terminé':'s-ENDED','échec':'s-OFFLINE'};

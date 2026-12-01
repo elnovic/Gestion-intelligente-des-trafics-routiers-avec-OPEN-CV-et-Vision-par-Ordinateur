@@ -93,6 +93,7 @@ class CameraWorker:
     # ---------------------------------------------------------- initialisation
     def _lazy_init(self, frame: Frame) -> None:
         shape = frame.image.shape
+        self._shape = shape
         self.zones = {l.id: ZoneMonitor(l, self.cfg.levels, shape) for l in self.lanes}
         self.rules = RuleEngine(self.cid, self.cfg.rules, self.lanes, self.zones,
                                 self.cfg.no_stopping_zones, self.lights)
