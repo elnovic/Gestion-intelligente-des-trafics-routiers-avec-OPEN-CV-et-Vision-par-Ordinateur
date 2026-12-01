@@ -44,7 +44,7 @@ def main():
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--width", type=int, default=960, help="largeur de l'image d'analyse")
     ap.add_argument("--conf", type=float, default=0.05)
-    ap.add_argument("--device", default="intel:gpu", help="intel:gpu, intel:cpu ou cpu")
+    ap.add_argument("--device", default="xpu", help="xpu (carte graphique Intel) ou cpu")
     ap.add_argument("--out", default="data/diagnostic")
     a = ap.parse_args()
     from ultralytics import YOLO
