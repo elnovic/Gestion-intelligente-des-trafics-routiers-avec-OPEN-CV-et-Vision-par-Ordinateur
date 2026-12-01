@@ -25,6 +25,7 @@ def _bench_proc(config_path: str, seconds: float, warmup: float, backend: Option
     cfg.publish.jsonl_dir = f"{tmp}/out"
     cfg.evidence.dir = f"{tmp}/ev"
     cfg.plates.enabled = False
+    cfg.publish.live_preview = False     # mesures non perturbées par l'aperçu web
     if backend:
         cfg.detector.backend = backend
     w = CameraWorker(cfg)

@@ -39,6 +39,7 @@ DEFAULT_SETTINGS = {
     "evidence_dir": "data/evidence",
     "redis_url": None,
     "retention_days": 30,
+    "clips_dir": "data/clips",
 }
 DETAIL_LABELS = {
     "limit_kmh": "Limite (km/h)", "excess_kmh": "Dépassement (km/h)", "peak_kmh": "Pointe (km/h)",
@@ -63,12 +64,18 @@ def _load_settings(instance: Path) -> dict:
     return s
 
 
-def create_app(instance_dir: str = "instance", start_ingester: bool = True) -> Flask:
+def create_app(instance_dir: str = "instance", start_ingester: bool = True, public: bool = False) -> Flask:
+    """``public`` : derrière un tunnel https (Cloudflare) -> cookies sécurisés, en-têtes du proxy pris en compte."""
     instance = Path(instance_dir).resolve()
     settings = _load_settings(instance)
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config.update(SECRET_KEY=settings["secret_key"], SESSION_COOKIE_HTTPONLY=True,
-                      SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=8 * 3600)
+                      SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=8 * 3600,
+                      MAX_CONTENT_LENGTH=4 * 1024 ** 3, SESSION_COOKIE_SECURE=public)
+    if public:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    failed_logins: dict = {}
     store = Store(str(instance / "trafic.db"))
     ingester = Ingester(store, settings["jsonl_dir"], settings["redis_url"])
     if start_ingester:
@@ -144,7 +151,15 @@ def create_app(instance_dir: str = "instance", start_ingester: bool = True) -> F
     @app.route("/login", methods=["GET", "POST"])
     def login():
         if request.method == "POST":
+            ip = request.remote_addr or "?"
+            recent = [t for t in failed_logins.get(ip, []) if time.time() - t < 600]
+            failed_logins[ip] = recent
+            if len(recent) >= 5:            # 5 échecs en 10 min : blocage temporaire
+                flash("Trop de tentatives : réessayer dans quelques minutes.")
+                return render_template("login.html"), 429
             u = store.authenticate(request.form.get("username", ""), request.form.get("password", ""))
+            if not u:
+                failed_logins[ip].append(time.time())
             if u:
                 session.clear()
                 session["user"] = u["username"]
@@ -175,13 +190,20 @@ def create_app(instance_dir: str = "instance", start_ingester: bool = True) -> F
         for cid, c in cameras().items():
             cams.append({"id": cid, "name": c["name"], "error": c["error"],
                          "health": ingester.latest_health.get(cid), "measures": ingester.latest_measures.get(cid),
-                         "snapshot": url_for("snapshot", camera_id=cid)})
+                         "snapshot": url_for("snapshot", camera_id=cid), "live": _live_recent(cid)})
         recent = store.events(limit=8)
         return jsonify({"cameras": cams, "counts": store.counts_by_status(),
                         "recent": [{"id": e["id"], "type": EVENT_LABELS_FR.get(e["type"], e["type"]),
                                     "camera": e["camera_id"], "ts": e["ts"], "status": e["status"],
                                     "severity": e["severity"], "category": e["category"]} for e in recent],
                         "now": time.time()})
+
+    def _live_recent(cid: str) -> bool:
+        p = Path(settings["jsonl_dir"]).resolve() / cid / "live.jpg"
+        try:
+            return time.time() - p.stat().st_mtime < 5
+        except OSError:
+            return False
 
     @app.route("/snapshot/<camera_id>.jpg")
     @login_required()
@@ -446,6 +468,10 @@ def create_app(instance_dir: str = "instance", start_ingester: bool = True) -> F
     @login_required("admin")
     def admin_audit():
         return render_template("audit.html", rows=store.audit_log())
+
+    from .platform import register_platform
+    register_platform(app, {"cameras": cameras, "login_required": login_required, "store": store,
+                            "settings": settings, "ingester": ingester, "instance": instance})
 
     @app.errorhandler(403)
     def _403(e):

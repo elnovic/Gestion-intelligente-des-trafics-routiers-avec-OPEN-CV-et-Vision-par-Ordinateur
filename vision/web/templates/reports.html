@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Rapports{% endblock %}
+{% block content %}
+<h1>Rapports d'évaluation sur vidéos réelles</h1>
+<div class="card"><table><thead><tr><th>Évaluation</th><th>Date</th></tr></thead><tbody>
+{% for it in items %}<tr class="click" onclick="location.href='{{ url_for('report', name=it.name) }}'"><td class="mono">{{ it.name }}</td><td class="small">{{ fmt_ts(it.mtime) }}</td></tr>
+{% else %}<tr><td colspan="2" class="muted">Aucun rapport. Ils sont produits par <span class="mono">python -m vision evaluate</span> dans le dossier <span class="mono">resultats/</span>.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="small muted">Chaque rapport compare le système à un comptage manuel fait sur la même vidéo (vidéo, durée et conditions indiquées dans le rapport).</p>
+{% endblock %}

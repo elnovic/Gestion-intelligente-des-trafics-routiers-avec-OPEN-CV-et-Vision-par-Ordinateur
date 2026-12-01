@@ -38,10 +38,11 @@ function camCard(c){
   }
   const lights=Object.entries(m.lights||{}).map(([id,col])=>`<span class="small"><span class="light ${col}"></span>${esc(id)}</span>`).join(' ');
   const inval = (m.valid===false) ? `<div class="invalid">Mesures non valides : ${esc((m.reasons||[]).join(', '))}</div>` : '';
-  return `<div class="card"><h3><span>${esc(c.name)}</span><span class="state s-${esc(st)}">${esc(STL[st]||st)}</span></h3>
+  const img = c.live ? `/live/${encodeURIComponent(c.id)}.jpg?t=${Date.now()}` : `${c.snapshot}?t=${Date.now()}`;
+  return `<div class="card"><h3><a href="/camera/${encodeURIComponent(c.id)}">${esc(c.name)}</a><span class="state s-${esc(st)}">${esc(STL[st]||st)}</span></h3>
    <div class="small muted mono">${esc(c.id)} · ${h.fps?h.fps+' img/s':''} ${h.backend?'· '+esc(h.backend):''} ${h.latency_ms?'· latence '+Math.round(h.latency_ms)+' ms':''} ${h.calibration_version?'· calib. v'+h.calibration_version:''}</div>
    ${c.error?`<div class="invalid">${esc(c.error)}</div>`:''}
-   <img class="snap" src="${c.snapshot}?t=${Date.now()}" onerror="this.style.visibility='hidden'">
+   <a href="/camera/${encodeURIComponent(c.id)}"><img class="snap" src="${img}" onerror="this.style.visibility='hidden'"></a>
    ${inval}
    ${lanes?`<table><thead><tr><th>Voie</th><th class="num">Véh.</th><th class="num">Occup.</th><th class="num">km/h</th><th class="num">File</th><th>Niveau</th></tr></thead><tbody>${lanes}</tbody></table>`:''}
    <div style="margin-top:8px">${lines}</div><div style="margin-top:6px">${lights}</div></div>`;
@@ -50,7 +51,7 @@ async function refresh(){
   try{
     const r=await fetch('/api/state'); if(r.status===401){location.href='/login';return;}
     const s=await r.json();
-    document.getElementById('cams').innerHTML = s.cameras.length? s.cameras.map(camCard).join('') : '<div class="card muted">Aucune caméra configurée.</div>';
+    document.getElementById('cams').innerHTML = s.cameras.length? s.cameras.map(camCard).join('') : '<div class="card muted">Aucune caméra. <a href="/videos">Ajouter une vidéo →</a></div>';
     const c=s.counts;
     document.getElementById('kpis').innerHTML=
       `<div class="kpi"><b>${s.cameras.filter(x=>x.health&&x.health.state==='STREAMING').length}/${s.cameras.length}</b><span>caméras actives</span></div>

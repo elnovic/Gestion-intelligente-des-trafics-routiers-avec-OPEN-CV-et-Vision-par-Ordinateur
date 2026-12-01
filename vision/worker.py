@@ -36,6 +36,9 @@ from .types import Event, EventType, Frame, Health, INFRACTIONS, SourceState
 
 log = logging.getLogger(__name__)
 
+CLASS_COLORS = {"car": (235, 160, 60), "motorcycle": (0, 140, 255), "bus": (210, 90, 200),
+                "truck": (0, 220, 255)}          # BGR : voiture bleu, moto orange, bus violet, camion jaune
+CLASS_SHORT = {"car": "voiture", "motorcycle": "moto", "bus": "bus", "truck": "camion"}
 LIGHT_COLORS = {"red": (0, 0, 255), "yellow": (0, 215, 255), "green": (0, 200, 0), "unknown": (160, 160, 160)}
 
 
@@ -77,6 +80,7 @@ class CameraWorker:
         self._mot = None
         self.processed_t: List[float] = []
         self._unusable_since: Optional[float] = None
+        self._last_live = 0.0
         self.roi_mask: Optional[np.ndarray] = None
         if self.eval_dir:
             self.eval_dir.mkdir(parents=True, exist_ok=True)
@@ -229,8 +233,10 @@ class CameraWorker:
         self._latency_ms = (time.time() - frame.wall_time) * 1000.0
         if time.time() - self._last_health_wall >= 5.0:
             self._publish_health(t=t)
-        if self.annotate_path or self.show:
-            self._render(frame)
+        live_due = (self.cfg.publish.live_preview
+                    and time.time() - self._last_live >= 1.0 / self.cfg.publish.live_fps)
+        if self.annotate_path or self.show or live_due:
+            self._render(frame, live_due)
         return events
 
     def _handle_event(self, ev: Event, frame: Frame) -> None:
@@ -257,7 +263,8 @@ class CameraWorker:
         }
 
     # ------------------------------------------------------------------- rendu
-    def _render(self, frame: Frame) -> None:
+    def _render(self, frame: Frame, live_due: bool = False) -> None:
+        self._t_last = frame.t
         img = anonymize(frame.image, [d.box for d in self._last_dets], [])
         for l in self.lanes:
             cv2.polylines(img, [l.poly.pts.astype(np.int32)], True, (255, 200, 0), 1)
@@ -274,18 +281,35 @@ class CameraWorker:
             cv2.line(img, a, b, LIGHT_COLORS[r.color], 2)
         for tr in self._last_tracks:
             x1, y1, x2, y2 = (int(v) for v in tr.last.box)
-            col = (0, 0, 255) if tr.fired else (0, 255, 0)
-            cv2.rectangle(img, (x1, y1), (x2, y2), col, 1)
-            sp = f" {tr.speed_kmh:.0f}km/h" if tr.speed_kmh is not None else ""
-            cv2.putText(img, f"#{tr.id} {tr.cls}{sp}", (x1, max(10, y1 - 3)), cv2.FONT_HERSHEY_SIMPLEX,
-                        0.38, col, 1, cv2.LINE_AA)
+            col = (40, 40, 235) if tr.fired else CLASS_COLORS.get(tr.cls, (0, 255, 0))
+            cv2.rectangle(img, (x1, y1), (x2, y2), col, 3 if tr.fired else 2)
+            sp = f" {tr.speed_kmh:.0f} km/h" if tr.speed_kmh is not None else ""
+            txt = f"#{tr.id} {CLASS_SHORT.get(tr.cls, tr.cls)}{sp}"
+            (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1)
+            ty = max(th + 4, y1)
+            cv2.rectangle(img, (x1, ty - th - 4), (x1 + tw + 4, ty), col, -1)
+            cv2.putText(img, txt, (x1 + 2, ty - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 0, 0), 1, cv2.LINE_AA)
+        y = 22
+        for c in self.counters:                       # récapitulatif des comptages en haut à gauche
+            snap = c.snapshot(frame.t)
+            parts = " | ".join(f"{d}: {sum(v.values())}" for d, v in snap["totals"].items())
+            txt = f"{c.id}  total {snap['total']}  ({parts})"
+            (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+            cv2.rectangle(img, (4, y - th - 6), (12 + tw, y + 5), (0, 0, 0), -1)
+            cv2.putText(img, txt, (8, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1, cv2.LINE_AA)
+            y += th + 12
         state = "VALIDE" if self.valid else "NON VALIDE: " + ", ".join(self.reasons)
         cv2.putText(img, f"t={frame.t:6.1f}s  {state}", (8, img.shape[0] - 10),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+        if live_due:
+            self._last_live = time.time()
+            self.publisher.live(img)
         if self.annotate_path:
             if self._annot_writer is None:
                 h, w = img.shape[:2]
-                self._annot_writer = cv2.VideoWriter(self.annotate_path, cv2.VideoWriter_fourcc(*"mp4v"),
+                Path(self.annotate_path).parent.mkdir(parents=True, exist_ok=True)
+                fourcc = "VP80" if str(self.annotate_path).endswith(".webm") else "mp4v"   # .webm : lisible par le navigateur
+                self._annot_writer = cv2.VideoWriter(self.annotate_path, cv2.VideoWriter_fourcc(*fourcc),
                                                      self.source.effective_fps, (w, h))
             self._annot_writer.write(img)
         if self.show:
@@ -320,6 +344,23 @@ class CameraWorker:
             self.close()
         return self.events
 
+    def _write_summary(self) -> None:
+        """Bilan de l'analyse complète, à côté de la vidéo annotée (lu par la page Résultats)."""
+        t = getattr(self, "_t_last", 0.0)
+        by_type: dict = {}
+        for ev in self.events:
+            k = ev.to_dict().get("type")
+            by_type[k] = by_type.get(k, 0) + 1
+        summary = {"camera_id": self.cfg.camera_id, "video": self.cfg.source.uri, "duree_analysee_s": round(t, 2),
+                   "termine": bool(self.source.finished), "ecrit_le": time.time(),
+                   "lignes": {c.id: c.snapshot(t) for c in self.counters}, "evenements": by_type,
+                   "calibration": self.calibration.version if self.calibration else None}
+        try:
+            Path(self.annotate_path).with_suffix(".json").write_text(
+                json.dumps(summary, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        except OSError as exc:
+            log.warning("bilan non écrit : %s", exc)
+
     def close(self) -> None:
         if self.source.finished:        # fin de vidéo : passages franchis mais non encore confirmés
             for c in self.counters:
@@ -339,5 +380,6 @@ class CameraWorker:
                     fh.write(json.dumps(ev.to_dict(), default=str) + "\n")
         if self._annot_writer is not None:
             self._annot_writer.release()
+            self._write_summary()
         if self.show:
             cv2.destroyAllWindows()

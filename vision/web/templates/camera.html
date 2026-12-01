@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% block title %}{{ cam.name }}{% endblock %}
+{% block content %}
+<h1>{{ cam.name }} <span class="mono small muted">{{ cam.id }}</span> <span id="state" class="state"></span></h1>
+<div class="two">
+ <div>
+  <div class="card">
+   <img id="live" class="live" alt="">
+   <div id="nolive" class="muted" style="padding:40px;text-align:center">Aucune image en direct. {% if user.role=='admin' %}Lancer « Diffuser en direct »{% if file_source %} ou « Analyse complète »{% endif %}.{% endif %}</div>
+   <div class="small muted" id="hinfo" style="margin-top:6px"></div>
+   {% if user.role=='admin' %}
+   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" id="ctl"></div>
+   {% endif %}
+   <p class="small muted">Cadres : bleu voiture, orange moto, violet bus, jaune camion, rouge = véhicule concerné par une alerte ; numéro de suivi et vitesse (si calibrée). En haut à gauche : comptage cumulé par ligne et par sens. Les plaques et visages ne sont pas affichés en clair dans les preuves.</p>
+  </div>
+ </div>
+ <div>
+  <h2>Mesures (fenêtre glissante)</h2>
+  <div class="card" id="meas"><span class="muted">—</span></div>
+  <h2 style="margin-top:16px">Derniers événements</h2>
+  <div class="card"><table><thead><tr><th>Heure</th><th>Type</th><th>Statut</th></tr></thead><tbody id="evs"></tbody></table></div>
+  <p class="small"><a href="{{ url_for('results', camera_id=cam.id) }}">Résultats détaillés →</a>{% if user.role=='admin' %} · <a href="{{ url_for('zones', camera_id=cam.id) }}">Tracer les zones</a>{% endif %}</p>
+ </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const CID={{ cam.id|tojson }}, FILE={{ 'true' if file_source else 'false' }}, ADMIN={{ 'true' if user.role=='admin' else 'false' }};
+const SL={NOUVEAU:'Nouveau',EN_COURS:'En cours',CONFIRME:'Confirmé',REJETE:'Rejeté'};
+const STL={STREAMING:'EN DIRECT',DEGRADED:'DÉGRADÉE',RECONNECTING:'RECONNEXION',OFFLINE:'HORS LIGNE',ENDED:'TERMINÉE',STOPPED:'ARRÊTÉE',CONNECTING:'CONNEXION'};
+const n=v=>v===null||v===undefined?'—':v;
+const live=document.getElementById('live'), nolive=document.getElementById('nolive');
+let busy=false, lastOk=0;
+function frame(){
+  if(busy) return; busy=true;
+  const im=new Image();
+  im.onload=()=>{ live.src=im.src; live.style.display='block'; nolive.style.display='none'; lastOk=Date.now(); busy=false; };
+  im.onerror=()=>{ busy=false; if(Date.now()-lastOk>5000){ live.style.display='none'; nolive.style.display='block'; } };
+  im.src=`/live/${CID}.jpg?t=${Date.now()}`;
+}
+setInterval(frame,200);
+async function startJob(kind){ const r=await post('/api/jobs/start',{kind,camera_id:CID}); if(!r.ok) alert(r.error); state(); }
+async function stopJob(id){ await post('/api/jobs/'+id+'/stop'); state(); }
+async function state(){
+  const [rs,rj]=await Promise.all([fetch('/api/state'),fetch('/api/jobs')]);
+  if(rs.status===401){location.href='/login';return;}
+  const s=await rs.json(), js=await rj.json();
+  const c=s.cameras.find(x=>x.id===CID)||{}; const h=c.health||{}, m=c.measures||{};
+  const el=document.getElementById('state'); el.textContent=STL[h.state]||h.state||''; el.className='state s-'+(h.state||'');
+  document.getElementById('hinfo').textContent=[h.fps?h.fps+' img/s':'',h.backend||'',h.latency_ms?'latence '+Math.round(h.latency_ms)+' ms':'',h.calibration_version?'calibration v'+h.calibration_version:'sans calibration (pas de vitesse)'].filter(Boolean).join(' · ');
+  let t='';
+  if(m.valid===false) t+=`<div class="invalid">Mesures non valides : ${esc((m.reasons||[]).join(', '))}</div>`;
+  const lanes=Object.entries(m.lanes||{});
+  if(lanes.length) t+=`<table><thead><tr><th>Voie</th><th class="num">Véh.</th><th class="num">Occup.</th><th class="num">km/h</th><th class="num">File</th><th>Niveau</th></tr></thead><tbody>`+lanes.map(([id,l])=>`<tr><td class="mono">${esc(id)}</td><td class="num">${l.vehicles}</td><td class="num">${(l.occupancy*100).toFixed(0)} %</td><td class="num">${n(l.mean_speed_kmh)}</td><td class="num">${l.queue_vehicles}${l.queue_length_m?` / ${l.queue_length_m} m`:''}</td><td><span class="lvl lvl-${esc(l.level)}">${esc(l.level)}</span></td></tr>`).join('')+'</tbody></table>';
+  for(const [id,l] of Object.entries(m.lines||{})){
+    t+=`<div style="margin-top:10px"><b class="mono">${esc(id)}</b> — ${l.total} véhicules · débit ${l.flow_veh_h} véh/h<table><thead><tr><th>Sens</th><th class="num">voit.</th><th class="num">moto</th><th class="num">bus</th><th class="num">cam.</th></tr></thead><tbody>`+
+      Object.entries(l.totals).map(([d,cl])=>`<tr><td>${esc(d)}</td><td class="num">${cl.car||0}</td><td class="num">${cl.motorcycle||0}</td><td class="num">${cl.bus||0}</td><td class="num">${cl.truck||0}</td></tr>`).join('')+'</tbody></table></div>';
+  }
+  document.getElementById('meas').innerHTML=t||'<span class="muted">Pas encore de mesures.</span>';
+  const ctl=document.getElementById('ctl');
+  if(ctl){ const run=js.find(j=>j.camera_id===CID&&j.status==='en cours');
+    ctl.innerHTML = run ? `<span class="state s-STREAMING">${esc(run.label)}</span> <button class="bad" onclick="stopJob('${run.id}')">Arrêter</button> <a class="small" target="_blank" href="/api/jobs/${run.id}/log">journal</a>`
+      : `<button class="primary" onclick="startJob('live')">Diffuser en direct</button>`+(FILE?` <button onclick="startJob('analyse')">Analyse complète</button>`:'')+
+        (js.find(j=>j.camera_id===CID&&j.status==='échec')?` <span class="sev-high small">Dernier traitement en échec : voir le journal sur la page Vidéos.</span>`:''); }
+}
+async function evs(){
+  const r=await fetch(`/api/camera/${CID}/events`); if(!r.ok) return; const e=await r.json();
+  document.getElementById('evs').innerHTML=e.map(x=>`<tr class="click" onclick="location.href='/alerts/${x.id}'"><td class="mono small">${new Date(x.ts*1000).toLocaleTimeString('fr-FR')}</td><td class="sev-${x.severity}">${esc(x.type)}</td><td><span class="st st-${x.status}">${SL[x.status]||x.status}</span></td></tr>`).join('')||'<tr><td colspan="3" class="muted">Aucun.</td></tr>';
+}
+state(); evs(); setInterval(state,2000); setInterval(evs,3000);
+</script>
+{% endblock %}

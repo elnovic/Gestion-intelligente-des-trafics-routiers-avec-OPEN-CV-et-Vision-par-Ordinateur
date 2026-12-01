@@ -1,0 +1,145 @@
+{% extends "base.html" %}{% block title %}Zones · {{ cam.name }}{% endblock %}
+{% block content %}
+<h1>Tracer les zones — {{ cam.name }} <span class="mono small muted">{{ cam.id }}</span></h1>
+{% if running %}<div class="flash">Un traitement tourne pour cette caméra : après enregistrement, l'arrêter puis le relancer pour appliquer les nouvelles zones.</div>{% endif %}
+<div class="editor">
+ <div>
+  <div class="tools">
+    <button data-tool="lane">+ Voie</button>
+    <button data-tool="line">+ Ligne de comptage</button>
+    <button data-tool="zone">+ Zone d'arrêt interdit</button>
+    <button data-tool="light">+ Feu tricolore</button>
+    <span style="flex:1"></span>
+    <button onclick="refreshFrame()">Autre image</button>
+  </div>
+  <div class="hint" id="hint">Choisir un outil. Les coordonnées sont celles de l'image d'analyse ({{ cam.cfg.analysis.width }} px de large).</div>
+  <div class="stage" id="stage">
+    <img id="frame" src="{{ url_for('camera_frame', camera_id=cam.id) }}" onload="setup()" onerror="document.getElementById('hint').textContent='Image indisponible : vidéo introuvable, ou lancer une diffusion pour obtenir une image du flux.'">
+    <svg id="svg"></svg>
+  </div>
+ </div>
+ <div>
+  <div class="card">
+    <h3>Éléments</h3>
+    <div id="list" style="margin-top:10px"></div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="primary" onclick="save()">Enregistrer</button>
+      <a class="btn" href="{{ url_for('camera_page', camera_id=cam.id) }}">Voir en direct</a>
+    </div>
+    <div id="msg" class="small" style="margin-top:8px"></div>
+  </div>
+  <div class="card small muted" style="margin-top:12px">
+    <b>Conseils</b>
+    <ul style="padding-left:18px;margin:6px 0">
+      <li><b>Voie</b> : cliquer les coins de la voie (au moins 3), « Entrée » ou double-clic pour fermer, puis 2 clics pour la flèche du sens normal (départ → arrivée). Sert à l'occupation, la file, la vitesse et au contresens.</li>
+      <li><b>Ligne de comptage</b> : 2 clics, de gauche à droite en travers de la route, là où les véhicules sont bien visibles et séparés. Le côté « + » est indiqué ; nommer les deux sens (ex. approche / éloignement).</li>
+      <li><b>Zone d'arrêt interdit</b> : polygone ; un véhicule immobile dedans déclenche une alerte.</li>
+      <li><b>Feu</b> : 2 clics pour le cadre du feu (coin haut-gauche puis bas-droite), puis 2 clics pour la ligne d'arrêt.</li>
+      <li>« Retour arrière » supprime le dernier point, « Échap » annule le tracé.</li>
+      <li>Sans calibration, vitesses et longueurs de file restent vides ; la calibration se fait dans « Calibration ».</li>
+    </ul>
+  </div>
+ </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const CID={{ cam.id|tojson }};
+const G={{ geo|safe }};
+const COL={lane:'#4ea1d3',line:'#f2b134',zone:'#e5534b',light:'#3fb67a'};
+let tool=null, step=null, pts=[], tmp={}, sel=null, W=0, H=0;
+const svg=document.getElementById('svg'), img=document.getElementById('frame');
+function setup(){ W=img.naturalWidth; H=img.naturalHeight; svg.setAttribute('viewBox',`0 0 ${W} ${H}`); draw(); list(); }
+function refreshFrame(){ img.src=`/cameras/${CID}/frame.jpg?refresh=1&t=${(Math.random()*20+1).toFixed(1)}`; }
+function hint(t){ document.getElementById('hint').innerHTML=t; }
+function nextId(p){ const ids=new Set([...G.lanes,...G.lines,...G.no_stopping_zones,...G.traffic_lights].map(e=>e.id)); let i=1; while(ids.has(p+i)) i++; return p+i; }
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>begin(b.dataset.tool));
+function begin(t){
+  tool=t; pts=[]; tmp={};
+  document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
+  step={lane:'poly',line:'seg',zone:'poly',light:'roi'}[t];
+  hint({lane:'Voie : cliquer les coins de la voie, puis <b>Entrée</b> ou double-clic.',
+        line:'Ligne de comptage : cliquer 2 points, de gauche à droite en travers de la route.',
+        zone:'Zone d\'arrêt interdit : cliquer les coins, puis <b>Entrée</b> ou double-clic.',
+        light:'Feu : cliquer le coin haut-gauche puis le coin bas-droite du feu.'}[t]);
+  draw();
+}
+function cancel(){ tool=null; step=null; pts=[]; document.querySelectorAll('[data-tool]').forEach(b=>b.classList.remove('on')); hint('Choisir un outil.'); draw(); }
+function pt(ev){ const r=svg.getBoundingClientRect(); return [Math.round((ev.clientX-r.left)*W/r.width), Math.round((ev.clientY-r.top)*H/r.height)]; }
+svg.addEventListener('click',ev=>{
+  if(!tool) return;
+  pts.push(pt(ev));
+  if(step==='seg' && pts.length===2){
+    if(pts[0][0]>pts[1][0]) pts.reverse();
+    G.lines.push({id:nextId('C'),points:pts,positive_label:'sens +',negative_label:'sens -'}); sel='lines:'+(G.lines.length-1); cancel(); list(); return;
+  }
+  if(step==='flow' && pts.length===2){ G.lanes.push({id:nextId('L'),polygon:tmp.poly,flow:pts,speed_limit_kmh:50,stop_anomalous:true}); sel='lanes:'+(G.lanes.length-1); cancel(); list(); return; }
+  if(step==='roi' && pts.length===2){
+    const [a,b]=pts; tmp.roi=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1])];
+    pts=[]; step='stop'; hint('Feu : cliquer 2 points pour la ligne d\'arrêt.');
+  } else if(step==='stop' && pts.length===2){
+    G.traffic_lights.push({id:nextId('F'),roi:tmp.roi,stop_line:pts,lanes:G.lanes.map(l=>l.id)}); sel='traffic_lights:'+(G.traffic_lights.length-1); cancel(); list(); return;
+  }
+  draw();
+});
+svg.addEventListener('dblclick',ev=>{ ev.preventDefault(); if(step==='poly'){ pts.pop(); closePoly(); } });
+document.addEventListener('keydown',ev=>{
+  if(ev.target.tagName==='INPUT') return;
+  if(ev.key==='Escape') cancel();
+  else if(ev.key==='Backspace' && tool){ ev.preventDefault(); pts.pop(); draw(); }
+  else if(ev.key==='Enter' && step==='poly') closePoly();
+});
+function closePoly(){
+  if(pts.length<3){ hint('Il faut au moins 3 points.'); return; }
+  if(tool==='zone'){ G.no_stopping_zones.push({id:nextId('Z'),polygon:pts}); sel='no_stopping_zones:'+(G.no_stopping_zones.length-1); cancel(); list(); return; }
+  tmp.poly=pts; pts=[]; step='flow'; hint('Voie : 2 clics pour la flèche du <b>sens normal</b> de circulation (départ puis arrivée).'); draw();
+}
+const P=a=>a.map(p=>p.join(',')).join(' ');
+function arrow(a,b,c,w){ const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,s=Math.max(10,W/70);
+  return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}"/><polygon points="${b[0]},${b[1]} ${b[0]-s*ux-s*.6*uy},${b[1]-s*uy+s*.6*ux} ${b[0]-s*ux+s*.6*uy},${b[1]-s*uy-s*.6*ux}" fill="${c}"/>`; }
+function label(p,t,c){ const fs=Math.max(12,W/60); return `<text x="${p[0]}" y="${p[1]}" fill="${c}" font-size="${fs}" font-family="monospace" font-weight="700" paint-order="stroke" stroke="#000" stroke-width="${fs/5}">${esc(t)}</text>`; }
+function cen(a){ return [a.reduce((s,p)=>s+p[0],0)/a.length, a.reduce((s,p)=>s+p[1],0)/a.length]; }
+function draw(){
+  const w=Math.max(2,W/400); let s='';
+  G.no_stopping_zones.forEach((z,i)=>{ const on=sel==='no_stopping_zones:'+i; s+=`<polygon points="${P(z.polygon)}" fill="rgba(229,83,75,.18)" stroke="${COL.zone}" stroke-width="${on?w*2:w}" stroke-dasharray="${w*4}"/>`+label(cen(z.polygon),z.id,COL.zone); });
+  G.lanes.forEach((l,i)=>{ const on=sel==='lanes:'+i; s+=`<polygon points="${P(l.polygon)}" fill="rgba(78,161,211,.15)" stroke="${COL.lane}" stroke-width="${on?w*2:w}"/>`+arrow(l.flow[0],l.flow[1],COL.lane,w*1.5)+label(cen(l.polygon),l.id,COL.lane); });
+  G.lines.forEach((l,i)=>{ const on=sel==='lines:'+i, [a,b]=l.points, dx=b[0]-a[0], dy=b[1]-a[1], L=Math.hypot(dx,dy)||1, n=[-dy/L,dx/L], m=[(a[0]+b[0])/2,(a[1]+b[1])/2], k=Math.max(18,W/35);
+    s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${COL.line}" stroke-width="${on?w*3:w*2}"/>`+label(a,l.id,COL.line)+
+       label([m[0]+n[0]*k,m[1]+n[1]*k],'+ '+l.positive_label,'#fff')+label([m[0]-n[0]*k,m[1]-n[1]*k],'− '+l.negative_label,'#aaa'); });
+  G.traffic_lights.forEach((t,i)=>{ const on=sel==='traffic_lights:'+i; if(t.roi) s+=`<rect x="${t.roi[0]}" y="${t.roi[1]}" width="${t.roi[2]}" height="${t.roi[3]}" fill="none" stroke="${COL.light}" stroke-width="${on?w*2:w}"/>`;
+    s+=`<line x1="${t.stop_line[0][0]}" y1="${t.stop_line[0][1]}" x2="${t.stop_line[1][0]}" y2="${t.stop_line[1][1]}" stroke="${COL.light}" stroke-width="${w*2}" stroke-dasharray="${w*3}"/>`+label(t.stop_line[0],t.id,COL.light); });
+  if(tool){ const c=COL[tool];
+    if(tmp.poly) s+=`<polygon points="${P(tmp.poly)}" fill="rgba(255,255,255,.1)" stroke="${c}" stroke-width="${w}"/>`;
+    if(tmp.roi) s+=`<rect x="${tmp.roi[0]}" y="${tmp.roi[1]}" width="${tmp.roi[2]}" height="${tmp.roi[3]}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+    if(pts.length>1) s+=`<polyline points="${P(pts)}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+    pts.forEach(p=>s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${w*2.5}" fill="${c}"/>`); }
+  svg.innerHTML=s;
+}
+const KL={lanes:'Voie',lines:'Ligne de comptage',no_stopping_zones:'Zone d\'arrêt interdit',traffic_lights:'Feu'};
+function inp(k,i,f,v,type='text',w=''){ return `<label>${f.l}<input ${type==='checkbox'?(v?'checked':''):''} type="${type}" value="${type==='checkbox'?'':esc(v)}" style="${w}" onchange="setF('${k}',${i},'${f.k}',this)"></label>`; }
+function list(){
+  let h='';
+  for(const k of ['lanes','lines','no_stopping_zones','traffic_lights']) G[k].forEach((e,i)=>{
+    let r=inp(k,i,{l:'Identifiant',k:'id'},e.id);
+    if(k==='lanes') r+=inp(k,i,{l:'Limite km/h',k:'speed_limit_kmh'},e.speed_limit_kmh,'number','width:80px')+inp(k,i,{l:'Arrêt = incident',k:'stop_anomalous'},e.stop_anomalous,'checkbox','width:auto');
+    if(k==='lines') r+=inp(k,i,{l:'Sens +',k:'positive_label'},e.positive_label)+inp(k,i,{l:'Sens −',k:'negative_label'},e.negative_label)+`<button title="Échanger les noms des deux sens" onclick="flip(${i})">⇅</button>`;
+    if(k==='traffic_lights') r+=inp(k,i,{l:'Voies concernées (virgules)',k:'lanes'},e.lanes.join(','),'text','width:150px');
+    h+=`<div class="el ${sel===k+':'+i?'sel':''}" onclick="sel='${k}:${i}';draw();document.querySelectorAll('.el').forEach(x=>x.classList.remove('sel'));this.classList.add('sel')"><div class="small muted">${KL[k]}</div><div class="row">${r}<button title="Supprimer" onclick="event.stopPropagation();G.${k}.splice(${i},1);sel=null;draw();list()">✕</button></div></div>`;
+  });
+  document.getElementById('list').innerHTML = h || '<div class="muted small">Rien de tracé pour l\'instant.</div>';
+}
+function setF(k,i,f,el){
+  let v=el.type==='checkbox'?el.checked:el.value;
+  if(f==='speed_limit_kmh') v=parseFloat(v)||50;
+  if(f==='lanes') v=v.split(',').map(s=>s.trim()).filter(Boolean);
+  if(f==='id') v=v.replace(/[^A-Za-z0-9_\-]/g,'');
+  G[k][i][f]=v; draw();
+}
+function flip(i){ const l=G.lines[i]; [l.positive_label,l.negative_label]=[l.negative_label,l.positive_label]; draw(); list(); }
+async function save(){
+  const m=document.getElementById('msg'); m.textContent='Enregistrement…';
+  const r=await post(`/api/cameras/${CID}/zones`,G);
+  m.innerHTML = r.ok ? `<span style="color:var(--ok)">Enregistré.</span>${r.restart?' Relancer le traitement pour appliquer.':''}` : `<span class="sev-high">Refusé : ${esc(r.error)}</span>`;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Rapport {{ name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('reports') }}">← Rapports</a></p>
+<div class="card report">{{ body|safe }}</div>
+{% endblock %}
