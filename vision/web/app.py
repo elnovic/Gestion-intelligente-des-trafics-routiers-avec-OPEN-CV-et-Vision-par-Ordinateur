@@ -71,10 +71,16 @@ def create_app(instance_dir: str = "instance", start_ingester: bool = True, publ
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config.update(SECRET_KEY=settings["secret_key"], SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=8 * 3600,
-                      MAX_CONTENT_LENGTH=4 * 1024 ** 3, SESSION_COOKIE_SECURE=public)
+                      MAX_CONTENT_LENGTH=4 * 1024 ** 3)
     if public:
         from werkzeug.middleware.proxy_fix import ProxyFix
+        from flask.sessions import SecureCookieSessionInterface
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+        class _Session(SecureCookieSessionInterface):
+            def get_cookie_secure(self, app):     # https (lien public) : cookie « Secure » ; localhost : normal
+                return request.is_secure
+        app.session_interface = _Session()
     failed_logins: dict = {}
     store = Store(str(instance / "trafic.db"))
     ingester = Ingester(store, settings["jsonl_dir"], settings["redis_url"])

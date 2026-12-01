@@ -42,3 +42,7 @@ resultats/**/events.jsonl
 
 # Sorties de la commande yolo (Ultralytics)
 runs/
+
+# copies laissées par l'éditeur de zones du site
+*.yaml.bak
+*.yaml.supprime

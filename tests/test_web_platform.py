@@ -154,3 +154,19 @@ def test_live_image_and_reports(web):
 def test_md_to_html_escapes():
     h = md_to_html("# T\n<script>x</script>\n| <i> |\n|---|\n| y |")
     assert "<script>" not in h and "&lt;i&gt;" in h
+
+
+def test_public_mode_cookie(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TRAFIC_ADMIN_PASSWORD", "admin-password-1")
+    app = create_app(str(tmp_path / "instance"), start_ingester=False, public=True)
+    c = app.test_client()
+    rv = c.post("/login", data={"username": "admin", "password": "admin-password-1"},
+                headers={"X-Forwarded-Proto": "https"})
+    assert "Secure" in rv.headers["Set-Cookie"]
+    rv = app.test_client().post("/login", data={"username": "admin", "password": "admin-password-1"})
+    assert "Secure" not in rv.headers["Set-Cookie"]              # http://localhost reste utilisable
+    for _ in range(5):
+        c.post("/login", data={"username": "admin", "password": "faux"})
+    assert c.post("/login", data={"username": "admin", "password": "admin-password-1"}).status_code == 429
+    app.extensions["trafic"]["jobs"].stop_all()

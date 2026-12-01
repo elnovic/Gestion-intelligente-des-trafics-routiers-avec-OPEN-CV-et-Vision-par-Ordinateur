@@ -45,7 +45,7 @@ python -m vision -h                         # toutes les commandes
 | Mesure finale | `python -m vision evaluate --split test` (une fois) | `resultats/test_*/rapport.md` |
 | Plaques | `python tools\eval_plates.py ...` (jeu de plaques françaises) | `resultats/plaques.json` |
 | Débit 4 caméras | `python -m vision bench --config ... --cameras 4 --backend yolo` | images/s par caméra |
-| Exploitation | `python -m vision run configs\cameras\*.yaml` + `python -m vision web` | interface sur http://127.0.0.1:5000 |
+| Exploitation | `.\lancer.ps1` (site + lien public https) ou `.\lancer.ps1 -Local` | ajout de vidéos, tracé des zones, direct, résultats : [docs/deploiement.md](docs/deploiement.md) |
 
 Chaque rapport indique, pour chaque chiffre, la vidéo, la durée et la condition (jour, nuit,
 pluie...), liste ce qui n'a pas été mesuré, et refuse de conclure sur des bases trop
