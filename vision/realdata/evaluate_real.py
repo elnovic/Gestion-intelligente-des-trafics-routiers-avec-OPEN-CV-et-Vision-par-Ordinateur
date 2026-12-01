@@ -334,6 +334,19 @@ def to_markdown(r: dict) -> str:
         w = (c.get("counting") or {}).get("warning")
         if w:
             L += ["", f"> **Attention ({c['clip_id']})** : {w}."]
+    FR = {"car": "voiture", "motorcycle": "moto", "bus": "bus", "truck": "camion", None: "?"}
+    L += ["", "## Catégories (passages appariés)", "",
+          "Exactitude de la catégorie sur les passages que le système a bien comptés (bus et camion "
+          "confondus acceptés). Les véhicules oubliés n'y entrent pas : ils sont listés à part.", ""]
+    for c in r["clips"]:
+        cnt = c.get("counting")
+        if not cnt or cnt.get("class_accuracy") is None:
+            continue
+        L.append(f"- {c['clip_id']} : **{cnt['class_accuracy']}** sur {cnt.get('class_matched', '?')} passages")
+        for e in cnt.get("class_errors", []):
+            L.append(f"  - t = {e['t']} s : référence {FR.get(e['ref'], e['ref'])}, système {FR.get(e['sys'], e['sys'])}")
+        for m in cnt.get("missed_cls", []):
+            L.append(f"  - oublié à t = {m['t']} s : {FR.get(m['ref'], m['ref'])}")
     L += ["", "## Non mesuré", ""]
     for c in r["clips"]:
         if c["missing"]:
