@@ -52,7 +52,8 @@ class CameraWorker:
         self.source = VideoSource(self.cid, cfg.source, cfg.analysis.width, on_state=self._on_state)
         self.quality = QualityChecker(cfg.rules.degraded)
         self.detector = detector or build_detector(cfg.detector)
-        self.store = TrackStore()
+        self.store = TrackStore(class_vote=cfg.detector.class_vote,
+                                rider_min_speed_h=cfg.detector.rider_min_speed_h)
         self.cal_store = CalibrationStore(cfg.calibration_path)
         self.calibration: Optional[GroundCalibration] = None
         self._cal_sig = None
@@ -198,6 +199,10 @@ class CameraWorker:
                                                          min(w - 1, max(0, int(d.bottom_center[0])))]]
             self._last_dets = dets
             tracks = self.store.update(dets, t)
+            people = {tr.id for tr in tracks if tr.cls == "person"}     # piétons (option motards)
+            if people:
+                tracks = [tr for tr in tracks if tr.id not in people]
+                dets = [d for d in dets if d.track_id not in people]
             self._last_tracks = tracks
             vehicle_boxes_orig = [tuple(v * frame.scale for v in d.box) for d in dets]
             for r in self.lights:
@@ -364,7 +369,7 @@ class CameraWorker:
     def close(self) -> None:
         if self.source.finished:        # fin de vidéo : passages franchis mais non encore confirmés
             for c in self.counters:
-                c.finalize(list(self.store.tracks.values()))
+                c.finalize([tr for tr in self.store.tracks.values() if tr.cls != "person"])
         if self.evidence:
             self.evidence.flush()
         self.source.stop()

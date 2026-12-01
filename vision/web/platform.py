@@ -15,6 +15,8 @@ from flask import (Response, abort, flash, g, jsonify, redirect, render_template
                    url_for)
 from werkzeug.utils import secure_filename
 
+from pydantic import ValidationError
+
 from ..config import CameraConfig
 from .jobs import KINDS, JobManager
 
@@ -63,6 +65,33 @@ def md_to_html(text: str) -> str:
     if ul:
         out.append("</ul>")
     return "\n".join(out)
+
+
+KIND_FR = {"lanes": "Voie", "lines": "Ligne", "no_stopping_zones": "Zone", "traffic_lights": "Feu"}
+FIELD_FR = {"flow": "flèche du sens", "polygon": "contour", "points": "tracé", "roi": "cadre du feu",
+            "stop_line": "ligne d'arrêt", "lanes": "voies concernées", "id": "identifiant",
+            "speed_limit_kmh": "limite de vitesse"}
+
+
+def explain_errors(exc, data: dict) -> str:
+    """Erreurs de validation en français lisible : « Voie L1 (flèche du sens) : … »."""
+    out = []
+    for e in exc.errors():
+        loc, msg = e.get("loc", ()), str(e.get("msg", "")).replace("Value error, ", "")
+        if len(loc) >= 2 and loc[0] in KIND_FR and isinstance(loc[1], int):
+            try:
+                ident = data[loc[0]][loc[1]].get("id", loc[1] + 1)
+            except (IndexError, AttributeError, KeyError):
+                ident = loc[1] + 1
+            what = f"{KIND_FR[loc[0]]} {ident}"
+            if len(loc) >= 3:
+                what += f" ({FIELD_FR.get(loc[2], loc[2])})"
+            if "identiques" in msg or "identical" in msg:
+                msg += " — supprimer l'élément (✕) et le retracer avec deux clics bien séparés"
+            out.append(f"{what} : {msg}")
+        else:
+            out.append(f"{'.'.join(map(str, loc)) or 'fiche'} : {msg}")
+    return " ; ".join(out)
 
 
 def read_catalogue(path: Path) -> list:
@@ -212,8 +241,8 @@ def register_platform(app, ctx: dict) -> None:
             data["name"] = body["name"]
         try:
             CameraConfig.model_validate(data)
-        except Exception as exc:
-            return jsonify({"ok": False, "error": str(exc)}), 400
+        except ValidationError as exc:
+            return jsonify({"ok": False, "error": explain_errors(exc, data)}), 400
         shutil.copy(path, path.with_suffix(".yaml.bak"))
         path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
         store.audit(g.user["username"], "zones_save", None,
