@@ -132,3 +132,7 @@ système (le système cible utilise YOLO26) : elles sont notées pour la traçab
   511ny.org et 511ga.org accessibles (clé 511GA demandée, en attente d'approbation) ; les URL
   de flux de la documentation sont périmées. TfL JamCams (Londres) accessible : extrait de
   Piccadilly Circus modifié à 23:38:40 GMT, 352×288, 25 img/s, 260 images (10,4 s).
+
+## 01/12/2026 — Première collecte TfL de nuit (00:12 – 01:07 heure de Londres)
+- 8 caméras, 12 passages espacés de 5 min : 67 extraits (≈ 10 s chacun, soit ≈ 11 min de vidéo
+  de nuit). Renouvellement inégal selon les caméras (motif 8 / 7 / 2 nouveaux extraits par passage).
