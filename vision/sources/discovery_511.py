@@ -4,6 +4,9 @@ Beaucoup de portails 511 (NY, GA, WI, AZ, ID, LA, AK...) partagent la même plat
 exposent une API JSON avec une clé développeur gratuite :
 ``https://<portail>/api/v2/get/cameras?key=<clé>&format=json`` (10 appels par minute au plus).
 
+Caltrans (``--portal ca``) publie ses caméras en données ouvertes, sans clé, avec un champ
+``streamingVideoURL`` (conditions d'utilisation : https://cwwp2.dot.ca.gov).
+
 La clé n'est JAMAIS écrite dans le dépôt, dans une fiche ou dans un journal : elle est lue dans
 la variable d'environnement ``TRAFIC_511_<PORTAIL>_KEY`` (ex. ``TRAFIC_511_GA_KEY``).
 
@@ -35,7 +38,10 @@ KNOWN_PORTALS = {
     "id": "https://511.idaho.gov",
     "la": "https://511la.org",
     "ak": "https://511.alaska.gov",
+    "ca": "https://cwwp2.dot.ca.gov",          # Caltrans (Californie) : données ouvertes, sans clé
 }
+NO_KEY = {"ca"}
+CALTRANS_DISTRICTS = range(1, 13)
 CACHE_DIR = Path("data/511")
 VIDEO_KEYS = ("VideoUrl", "VideoURL", "videoUrl", "StreamUrl", "StreamURL", "HlsUrl")
 
@@ -58,6 +64,8 @@ def key_env(portal: str) -> str:
 
 
 def get_key(portal: str, key: Optional[str] = None) -> str:
+    if portal in NO_KEY:
+        return ""
     k = key or os.environ.get(key_env(portal), "").strip()
     if not k:
         raise RuntimeError(f"clé absente : définir la variable d'environnement {key_env(portal)} "
@@ -117,8 +125,51 @@ def field_names(payload: List[Dict[str, Any]]) -> Dict[str, List[str]]:
     return {"camera": sorted(top), "vue": sorted(views)}
 
 
+def parse_caltrans(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Format CWWP2 de Caltrans (data > cctv > location / inService / imageData) -> format 511 v2."""
+    out = []
+    for rec in payload.get("data", []):
+        c = rec.get("cctv", rec)
+        loc, img = c.get("location", {}), c.get("imageData", {})
+        if str(c.get("inService", "")).lower() != "true":
+            continue
+        vid = img.get("streamingVideoURL") or ""
+        out.append({"Id": f"d{loc.get('district', '?')}-{c.get('index', '?')}",
+                    "Name": loc.get("locationName") or loc.get("nearbyPlace") or "",
+                    "Roadway": f"{loc.get('route', '')}{loc.get('routeSuffix', '') or ''}".strip(),
+                    "Direction": loc.get("direction", ""), "Location": loc.get("nearbyPlace", ""),
+                    "Latitude": _num(loc.get("latitude")), "Longitude": _num(loc.get("longitude")),
+                    "Views": [{"Id": 0, "Status": "Enabled", "Description": img.get("imageDescription") or "",
+                               "Url": (img.get("static") or {}).get("currentImageURL"),
+                               "VideoUrl": vid if vid.lower().startswith("http") else None}]})
+    return out
+
+
+def _num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def fetch_caltrans() -> List[Dict[str, Any]]:
+    base = KNOWN_PORTALS["ca"]
+    out, errors = [], []
+    for d in CALTRANS_DISTRICTS:
+        url = f"{base}/data/d{d}/cctv/cctvStatusD{d:02d}.json"
+        try:
+            out += parse_caltrans(_get_json(url, timeout=30))
+        except Exception as exc:
+            errors.append(f"district {d} : {exc}")
+    if not out:
+        raise RuntimeError("Impossible de lire les listes Caltrans : " + " ; ".join(errors[:3]))
+    return out
+
+
 def fetch(portal: str, key: Optional[str] = None) -> List[Dict[str, Any]]:
     """Un appel à l'API (respecter 10 appels / minute). Le message d'erreur ne contient pas la clé."""
+    if portal == "ca":
+        return fetch_caltrans()
     k = get_key(portal, key)
     base = KNOWN_PORTALS.get(portal, portal).rstrip("/")
     q = urllib.parse.urlencode({"key": k, "format": "json"})

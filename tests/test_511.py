@@ -82,3 +82,32 @@ def test_web_add_511(tmp_path, monkeypatch):
     assert started == [("autozones", "ga101")]
     assert (tmp_path / "configs/cameras/ga101.yaml").exists()
     assert "Déjà ajoutée" in c.get("/cameras511?q=I-75").get_data(as_text=True)
+
+
+CALTRANS = {"data": [
+    {"cctv": {"index": "1", "inService": "true",
+              "location": {"district": "7", "locationName": "I-405 : Sepulveda", "nearbyPlace": "Los Angeles",
+                           "latitude": "34.05", "longitude": "-118.44", "direction": "North", "route": "I-405"},
+              "imageData": {"imageDescription": "", "streamingVideoURL": "https://wzmedia.dot.ca.gov/D7/x.stream/playlist.m3u8",
+                            "static": {"currentImageURL": "https://cwwp2.dot.ca.gov/data/d7/cctv/image/x.jpg"}}}},
+    {"cctv": {"index": "2", "inService": "true", "location": {"district": "7", "locationName": "image seule"},
+              "imageData": {"streamingVideoURL": "Not Reported", "static": {}}}},
+    {"cctv": {"index": "3", "inService": "false", "location": {"district": "7"}, "imageData": {}}},
+]}
+
+
+def test_caltrans_without_key(monkeypatch, tmp_path):
+    monkeypatch.delenv("TRAFIC_511_CA_KEY", raising=False)
+    calls = []
+
+    def fake(url, timeout=20):
+        calls.append(url)
+        return CALTRANS if "d7/" in url else {"data": []}
+    monkeypatch.setattr(d5, "_get_json", fake)
+    data = d5.refresh_cache("ca", cache_dir=tmp_path)
+    assert any(u.endswith("/data/d7/cctv/cctvStatusD07.json") for u in calls) and len(calls) == 12
+    cams = {c["id"]: c for c in data["cameras"]}
+    assert set(cams) == {"d7-1", "d7-2"}
+    assert cams["d7-1"]["video_url"].endswith(".m3u8") and cams["d7-1"]["lat"] == 34.05
+    assert cams["d7-2"]["video_url"] is None
+    assert d5.stub_id(cams["d7-1"]) == "cad7-1"
