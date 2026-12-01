@@ -224,6 +224,8 @@ class PublishCfg(_Strict):
     jsonl_dir: str = "data/out"
     measures_every_s: float = 1.0
     snapshot_every_s: float = 10.0
+    live_preview: bool = Field(True, description="Image annotée et floutée pour l'aperçu en direct (web)")
+    live_fps: float = Field(5.0, gt=0, le=15)
 
 
 class CameraConfig(_Strict):

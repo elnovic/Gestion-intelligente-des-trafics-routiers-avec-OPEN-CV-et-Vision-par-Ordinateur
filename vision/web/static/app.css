@@ -63,3 +63,17 @@ video,.thumb{width:100%;border-radius:6px;border:1px solid var(--line);backgroun
 canvas.chart{width:100%;height:260px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .legend span{margin-right:14px;font-size:12px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 @media (max-width:1000px){.two{grid-template-columns:1fr}.cams{grid-template-columns:1fr}}
+pre.log{margin:0;font:11px/1.35 var(--mono);color:var(--muted);white-space:pre-wrap;max-height:90px;overflow:auto;max-width:620px}
+.editor{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+.stage{position:relative;display:inline-block;max-width:100%;user-select:none}
+.stage img{display:block;max-width:100%;border-radius:6px}
+.stage svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tools button.on{border-color:var(--accent);color:var(--accent)}
+.hint{background:var(--panel2);border-left:3px solid var(--info);padding:8px 12px;border-radius:4px;margin-bottom:10px;font-size:13px}
+.el{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+.el.sel{border-color:var(--accent)}
+.el .row{display:flex;gap:6px;align-items:end;flex-wrap:wrap}
+.el input{padding:4px 6px;width:110px}
+.live{width:100%;border-radius:6px;background:#000;border:1px solid var(--line);display:block}
+.report table{margin:8px 0 14px}.report h2{margin-top:18px}

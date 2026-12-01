@@ -177,8 +177,11 @@ python -m vision run configs\cameras\<id>.yaml --single --show --annotate data\v
 vitesses affichées sont plausibles, et le compteur de la ligne augmente.
 **Vérification chiffrée :** à l'étape 7, sur le clip de réglage.
 
-Puis l'interface : `python -m vision web`, et ouvre http://127.0.0.1:5000. Le mot de passe
-`admin` est affiché dans la console au premier lancement.
+Puis l'interface : `powershell -ExecutionPolicy Bypass -File .\lancer.ps1 -Local`, et ouvre
+http://localhost:5000. Le mot de passe `admin` est affiché dans la fenêtre du site au premier
+lancement. Depuis le site, on peut ajouter une vidéo de son choix, tracer les zones à la souris,
+lancer une diffusion en direct ou une analyse complète et voir les détections. Pour un lien
+public https (démonstration depuis un autre appareil) : [deploiement.md](deploiement.md).
 
 ## Étape 7 — Vérités terrain réelles (le cœur de l'évaluation)
 

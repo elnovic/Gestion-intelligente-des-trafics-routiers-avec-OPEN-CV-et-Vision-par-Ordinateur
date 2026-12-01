@@ -6,6 +6,7 @@ pydantic>=2.6
 PyYAML>=6.0
 cryptography>=42
 flask>=3.0
+waitress>=3.0        # serveur web sous Windows (python -m vision web)
 
 # Détection YOLO26 + suivi ByteTrack + accélération Intel (PC cible)
 ultralytics>=8.3.200

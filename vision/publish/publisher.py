@@ -77,8 +77,20 @@ class Publisher:
     def health(self, data: Dict[str, Any]) -> None:
         self._emit(STREAM_HEALTH, "health.jsonl", "health", data)
 
+    def live(self, image: np.ndarray) -> None:
+        """Dernière image annotée (cadres, pistes, lignes ; plaques floutées) pour l'aperçu web."""
+        tmp = self.dir / "live.tmp.jpg"
+        cv2.imwrite(str(tmp), image, [cv2.IMWRITE_JPEG_QUALITY, 75])
+        try:
+            tmp.replace(self.dir / "live.jpg")
+        except OSError:      # fichier en cours de lecture sous Windows : image suivante
+            pass
+
     def snapshot(self, image: np.ndarray) -> None:
         """Image d'analyse (floutée) pour l'interface : tableau de bord et calibration."""
         tmp = self.dir / "snapshot.tmp.jpg"
         cv2.imwrite(str(tmp), image, [cv2.IMWRITE_JPEG_QUALITY, 80])
-        tmp.replace(self.dir / "snapshot.jpg")
+        try:
+            tmp.replace(self.dir / "snapshot.jpg")
+        except OSError:
+            pass

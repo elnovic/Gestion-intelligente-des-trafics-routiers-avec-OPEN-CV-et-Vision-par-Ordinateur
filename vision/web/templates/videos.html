@@ -1,0 +1,82 @@
+{% extends "base.html" %}{% block title %}Vidéos et caméras{% endblock %}
+{% block content %}
+<h1>Vidéos et caméras</h1>
+{% if user.role == 'admin' %}
+<div class="card" style="margin-bottom:16px">
+  <h3>Ajouter une vidéo de mon choix</h3>
+  <p class="small muted">La vidéo est copiée dans <span class="mono">data/clips/</span> (jamais publiée sur GitHub). Une vidéo de téléphone à cadence variable est convertie en cadence fixe. Une fiche caméra est créée ; il reste ensuite à tracer les voies et lignes.</p>
+  <form id="up" class="inline" enctype="multipart/form-data" method="post" action="{{ url_for('video_upload') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Fichier vidéo<input type="file" name="video" accept="video/*,.mkv,.ts" required></label>
+    <label>Nom (ex. Carrefour Ganhi matin)<input name="name" required maxlength="80" style="min-width:240px"></label>
+    <label>Origine (ex. filmé par Reine, Pexels…)<input name="source" maxlength="120"></label>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="stabilize" value="1"> Filmée à la main : stabiliser</label>
+    <button class="primary" type="submit">Envoyer</button>
+  </form>
+  <div id="prog" class="small muted"></div>
+</div>
+{% endif %}
+<div class="card">
+<table>
+<thead><tr><th>Caméra</th><th>Source</th><th>Zones</th><th>État</th><th>Actions</th></tr></thead>
+<tbody>
+{% for cid, c in cams.items() %}{% set i = info.get(cid) %}
+<tr>
+  <td><b>{{ c.name }}</b><div class="mono small muted">{{ cid }}</div></td>
+  {% if c.cfg %}
+  <td class="small">{% if i.file %}vidéo locale{% if not i.exists %} <span class="sev-high">(fichier introuvable)</span>{% endif %}{% else %}flux {{ c.cfg.source.kind }}{% endif %}
+    · {{ c.cfg.source.target_fps }} img/s<div class="mono muted">{{ c.cfg.source.uri.split('/')[-1][:60] }}</div>
+    {% for clip in clips.get(cid, [])[-1:] %}<div class="muted">{{ clip.largeur }}×{{ clip.hauteur }} · {{ clip.fps }} img/s · {{ clip.duree_s }} s</div>{% endfor %}</td>
+  <td class="mono small">{{ c.cfg.lanes|length }} voies · {{ c.cfg.lines|length }} lignes<br>{{ c.cfg.no_stopping_zones|length }} zones · {{ c.cfg.traffic_lights|length }} feux</td>
+  <td class="small">{% if running.get(cid) %}<span class="state s-STREAMING">{{ JOB_KINDS[running[cid].kind] }}</span>{% elif i.zones == 0 %}<span class="sev-medium">à configurer</span>{% else %}prête{% endif %}</td>
+  <td style="white-space:nowrap">
+    <a class="btn" href="{{ url_for('camera_page', camera_id=cid) }}">Voir en direct</a>
+    <a class="btn" href="{{ url_for('results', camera_id=cid) }}">Résultats</a>
+    {% if user.role == 'admin' %}
+    <a class="btn" href="{{ url_for('zones', camera_id=cid) }}">Tracer les zones</a>
+    {% if running.get(cid) %}<button class="bad" onclick="stopJob('{{ running[cid].id }}')">Arrêter</button>
+    {% else %}
+      <button onclick="startJob('live','{{ cid }}')" {{ 'disabled' if i.zones==0 }}>Diffuser en direct</button>
+      {% if i.file %}<button onclick="startJob('analyse','{{ cid }}')" {{ 'disabled' if i.zones==0 }}>Analyse complète</button>
+      <button onclick="startJob('stabilize','{{ cid }}')">Stabiliser</button>{% endif %}
+    {% endif %}
+    <form method="post" action="{{ url_for('camera_delete', camera_id=cid) }}" style="display:inline" onsubmit="return confirm('Retirer la fiche {{ cid }} ? Les vidéos restent sur le disque.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button title="Retirer la fiche">✕</button></form>
+    {% endif %}
+  </td>
+  {% else %}<td colspan="4"><div class="invalid">{{ c.error or 'pas de fiche' }}</div></td>{% endif %}
+</tr>
+{% else %}<tr><td colspan="5" class="muted">Aucune caméra. Ajouter une vidéo ci-dessus.</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2 style="margin-top:20px">Traitements</h2>
+<div class="card"><table><thead><tr><th>Début</th><th>Type</th><th>Caméra</th><th>Statut</th><th>Dernières lignes du journal</th><th></th></tr></thead>
+<tbody id="jobs"><tr><td colspan="6" class="muted">—</td></tr></tbody></table>
+<p class="small muted">« Diffusion en direct » lit la vidéo à vitesse réelle et en boucle, comme une caméra. « Analyse complète » traite toutes les images (résultats reproductibles) et produit une vidéo annotée.</p></div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function startJob(kind,cid){
+  const r=await post('/api/jobs/start',{kind,camera_id:cid});
+  if(!r.ok){alert(r.error||'échec');return;}
+  location.href = kind==='stabilize' ? location.href : '/camera/'+cid;
+}
+async function stopJob(id){ await post('/api/jobs/'+id+'/stop'); location.reload(); }
+const ST={'en cours':'s-STREAMING','arrêté':'s-STOPPED','terminé':'s-ENDED','échec':'s-OFFLINE'};
+async function jobs(){
+  const r=await fetch('/api/jobs'); if(!r.ok) return; const js=await r.json();
+  document.getElementById('jobs').innerHTML = js.map(j=>`<tr><td class="mono small">${new Date(j.started*1000).toLocaleTimeString('fr-FR')}</td><td>${esc(j.label)}</td><td class="mono small">${esc(j.camera_id)}</td><td><span class="state ${ST[j.status]||''}">${esc(j.status)}</span></td><td><pre class="log">${esc(j.log)}</pre></td><td><a class="small" href="/api/jobs/${j.id}/log" target="_blank">journal</a>${j.status==='en cours'?` <button onclick="stopJob('${j.id}')">Arrêter</button>`:''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Aucun traitement lancé.</td></tr>';
+}
+jobs(); setInterval(jobs,3000);
+const f=document.getElementById('up');
+if(f) f.addEventListener('submit',e=>{
+  e.preventDefault();
+  const x=new XMLHttpRequest(), p=document.getElementById('prog');
+  x.upload.onprogress=ev=>{ if(ev.lengthComputable) p.textContent=`Envoi : ${(100*ev.loaded/ev.total).toFixed(0)} % (${(ev.loaded/1e6).toFixed(0)} / ${(ev.total/1e6).toFixed(0)} Mo)`; };
+  x.upload.onload=()=>{ p.textContent='Envoi terminé — vérification et conversion éventuelle de la vidéo…'; };
+  x.onload=()=>{ location.href = x.responseURL || location.href; };
+  x.onerror=()=>{ p.textContent='Échec de l\'envoi.'; };
+  x.open('POST',f.action); x.send(new FormData(f));
+  f.querySelector('button').disabled=true;
+});
+</script>
+{% endblock %}

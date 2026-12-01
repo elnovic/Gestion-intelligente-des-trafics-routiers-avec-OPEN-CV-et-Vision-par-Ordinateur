@@ -88,6 +88,7 @@ def evaluate_clip(clip: Clip, out_dir: Path, backend: Optional[str] = None, over
     cfg.source.kind, cfg.source.mode, cfg.source.loop = "file", "fast", False
     cfg.publish.jsonl_dir = str(out_dir / "publication")
     cfg.evidence.enabled = False
+    cfg.publish.live_preview = False     # mesures non perturbées par l'aperçu web
     cfg.plates.enabled = False
     if backend:
         cfg.detector.backend = backend

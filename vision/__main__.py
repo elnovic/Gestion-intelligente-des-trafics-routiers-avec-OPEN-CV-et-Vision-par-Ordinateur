@@ -6,6 +6,7 @@ Commandes :
   tfl        caméras de Londres (TfL JamCams) : lister, collecter des extraits réels
   manifest   créer / vérifier le manifeste des clips réels (découpage par caméra)
   evaluate   mesurer les indicateurs sur les clips RÉELS annotés (reglage ou test)
+  add-video  ajouter une vidéo locale (cadence fixe, catalogue, fiche caméra, stabilisation)
   stabilize  stabiliser une vidéo filmée par une caméra qui bouge (prétraitement)
   selftest   test du CODE sur une scène synthétique (jamais un résultat d'évaluation)
   bench      mesurer le débit (caméras simultanées, images/s) sur le PC cible
@@ -69,6 +70,21 @@ def cmd_collect(a):
                     segment_s=a.segment, notes=a.notes)
 
 
+def cmd_add_video(a):
+    from .realdata.addvideo import add_video, write_config
+    r = add_video(a.input, a.name, a.camera_id, source_note=a.source, move=a.move)
+    print(f"caméra « {r['camera_id']} » : {r['video']} ({r['largeur']}x{r['hauteur']}, {r['fps']} img/s, "
+          f"{r['duree_s']} s){' — convertie en cadence fixe' if r['converted'] else ''}")
+    if a.stabilize:
+        from .realdata.stabilize import stabilize
+        from pathlib import Path
+        out = str(Path(r["video"]).with_name(Path(r["video"]).stem + "_stab.mp4"))
+        st = stabilize(r["video"], out, log_csv=str(Path(out).with_suffix(".csv")))
+        write_config(r["camera_id"], a.name, Path(out), "configs/cameras", 7.5)
+        print(f"stabilisée : {out} (correction max {st['correction_max_px']} px)")
+    print(f"fiche : {r['config']} -> tracer voies et lignes (interface web ou tools\\draw_zones.py)")
+
+
 def cmd_stabilize(a):
     from pathlib import Path
     from .realdata.stabilize import residual_motion, stabilize
@@ -82,6 +98,14 @@ def cmd_stabilize(a):
         print(f"mouvement résiduel : moyenne {np.mean(res):.1f} px, max {np.max(res):.1f} px "
               f"(image de {r['taille_sortie'][0]} px de large) ; journal : {log}")
     print(f"vidéo stabilisée : {out}  -> à signaler dans la colonne notes du manifeste")
+    if a.update_config:
+        import yaml
+        from pathlib import Path
+        p = Path(a.update_config)
+        data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        data.setdefault("source", {})["uri"] = out.replace("\\", "/")
+        p.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        print(f"fiche mise à jour : {p} (source.uri -> vidéo stabilisée)")
 
 
 def cmd_tfl(a):
@@ -141,8 +165,23 @@ def cmd_bench(a):
 
 def cmd_web(a):
     from .web.app import create_app
-    app = create_app(a.instance)
-    app.run(host=a.host, port=a.port, threaded=True)
+    app = create_app(a.instance, public=a.public)
+    jobs = app.extensions["trafic"].get("jobs")
+    print(f"Interface : http://{'localhost' if a.host in ('127.0.0.1', '0.0.0.0') else a.host}:{a.port}"
+          + ("  (mode public : à exposer via le tunnel https, voir docs/deploiement.md)" if a.public else ""),
+          flush=True)
+    try:
+        try:
+            from waitress import serve        # serveur de production, fonctionne sous Windows
+        except ImportError:
+            print("waitress absent (pip install waitress) : serveur de développement Flask utilisé.", flush=True)
+            app.run(host=a.host, port=a.port, threaded=True)
+        else:
+            serve(app, host=a.host, port=a.port, threads=24, channel_timeout=120,
+                  max_request_body_size=4 * 1024 ** 3)
+    finally:
+        if jobs:
+            jobs.stop_all()
 
 
 def cmd_calibrate(a):
@@ -244,11 +283,21 @@ def main(argv=None):
     s.add_argument("--notes", default="")
     s.set_defaults(func=cmd_collect)
 
+    s = sub.add_parser("add-video")
+    s.add_argument("--input", required=True, help="fichier vidéo")
+    s.add_argument("--name", required=True, help="nom lisible (ex. « Passerelle avenue X »)")
+    s.add_argument("--camera-id", help="identifiant (par défaut : dérivé du nom)")
+    s.add_argument("--source", default="", help="origine et licence (ex. « Pexels n°123, licence Pexels »)")
+    s.add_argument("--stabilize", action="store_true", help="caméra tenue à la main")
+    s.add_argument("--move", action="store_true", help="déplacer au lieu de copier")
+    s.set_defaults(func=cmd_add_video)
+
     s = sub.add_parser("stabilize")
     s.add_argument("--input", required=True)
     s.add_argument("--output")
     s.add_argument("--width", type=int, default=1080, help="largeur de la vidéo produite")
     s.add_argument("--ref-time", type=float, default=0.0, help="instant de l'image de référence (s)")
+    s.add_argument("--update-config", help="fiche caméra dont la source devient la vidéo stabilisée")
     s.set_defaults(func=cmd_stabilize)
 
     s = sub.add_parser("tfl")
@@ -290,6 +339,8 @@ def main(argv=None):
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=5000)
     s.add_argument("--instance", default="instance", help="dossier de la base et des réglages")
+    s.add_argument("--public", action="store_true",
+                   help="derrière un tunnel https (Cloudflare) : cookies sécurisés, en-têtes du proxy")
     s.set_defaults(func=cmd_web)
 
     s = sub.add_parser("calibrate")

@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% block title %}Résultats · {{ cam.name }}{% endblock %}
+{% block content %}
+<h1>Résultats — {{ cam.name }} <span class="mono small muted">{{ cam.id }}</span></h1>
+<div class="flash">Ces chiffres sont ceux produits par le système sur cette vidéo. Ils ne sont pas une mesure de précision : la précision se mesure en comparant à un comptage manuel (page « Rapports »).</div>
+<div class="two">
+ <div>
+  <div class="card">
+   <h3>Vidéo annotée (analyse complète)</h3>
+   {% if annotated %}<video controls preload="metadata" src="{{ url_for('annotated', camera_id=cam.id) }}" style="margin-top:10px"></video>
+   <p class="small muted">Lire, mettre en pause, avancer image par image avec la barre de lecture.</p>
+   {% else %}<p class="muted">Pas encore de vidéo annotée : lancer « Analyse complète » depuis la page Vidéos ou la page de la caméra.</p>{% endif %}
+  </div>
+  <h2 style="margin-top:16px">Événements détectés ({{ events|length }} affichés)</h2>
+  <div class="card"><table><thead><tr><th>Heure</th><th>Type</th><th>Gravité</th><th>Statut</th></tr></thead><tbody>
+   {% for e in events %}<tr class="click" onclick="location.href='{{ url_for('alert', event_id=e.id) }}'"><td class="mono small">{{ fmt_ts(e.ts) }}</td><td>{{ EVENT_LABELS.get(e.type, e.type) }}</td><td class="sev-{{ e.severity }}">{{ e.severity }}</td><td><span class="st st-{{ e.status }}">{{ STATUS_LABELS.get(e.status, e.status) }}</span></td></tr>
+   {% else %}<tr><td colspan="4" class="muted">Aucun événement.</td></tr>{% endfor %}
+  </tbody></table></div>
+ </div>
+ <div>
+  <h2>Bilan de la dernière analyse complète</h2>
+  <div class="card">
+   {% if summary %}
+    <dl><dt>Vidéo</dt><dd>{{ summary.video.split('/')[-1] }}</dd>
+    <dt>Durée analysée</dt><dd>{{ summary.duree_analysee_s }} s{% if not summary.termine %} <span class="sev-high">(analyse interrompue)</span>{% endif %}</dd>
+    <dt>Analysée le</dt><dd>{{ fmt_ts(summary.ecrit_le) }}</dd>
+    <dt>Calibration</dt><dd>{{ ('v' ~ summary.calibration) if summary.calibration else 'aucune (pas de vitesse)' }}</dd></dl>
+    {% for lid, l in summary.lignes.items() %}
+    <div style="margin-top:10px"><b class="mono">{{ lid }}</b> — {{ l.total }} véhicules</div>
+    <table><thead><tr><th>Sens</th><th class="num">Voit.</th><th class="num">Moto</th><th class="num">Bus</th><th class="num">Cam.</th></tr></thead><tbody>
+    {% for d, cl in l.totals.items() %}<tr><td>{{ d }}</td><td class="num">{{ cl.get('car',0) }}</td><td class="num">{{ cl.get('motorcycle',0) }}</td><td class="num">{{ cl.get('bus',0) }}</td><td class="num">{{ cl.get('truck',0) }}</td></tr>{% endfor %}
+    </tbody></table>{% endfor %}
+    {% if summary.evenements %}<div class="small" style="margin-top:8px">Événements : {% for t, nb in summary.evenements.items() %}{{ EVENT_LABELS.get(t, t) }} {{ nb }}{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+   {% else %}<span class="muted">Pas encore d'analyse complète.</span>{% endif %}
+  </div>
+  <h2 style="margin-top:16px">Dernière publication (diffusion ou analyse en cours)</h2>
+  <div class="card">
+   {% if m and m.lines %}{% for lid, l in m.lines.items() %}
+    <b class="mono">{{ lid }}</b> — {{ l.total }} véhicules
+    <table><thead><tr><th>Sens</th><th class="num">Voit.</th><th class="num">Moto</th><th class="num">Bus</th><th class="num">Cam.</th></tr></thead><tbody>
+    {% for d, cl in l.totals.items() %}<tr><td>{{ d }}</td><td class="num">{{ cl.get('car',0) }}</td><td class="num">{{ cl.get('motorcycle',0) }}</td><td class="num">{{ cl.get('bus',0) }}</td><td class="num">{{ cl.get('truck',0) }}</td></tr>{% endfor %}
+    </tbody></table>
+   {% endfor %}{% else %}<span class="muted">Pas de comptage publié.</span>{% endif %}
+  </div>
+  <h2 style="margin-top:16px">Événements par type</h2>
+  <div class="card"><table><tbody>{% for t, nb in by_type.items() %}<tr><td>{{ EVENT_LABELS.get(t, t) }}</td><td class="num">{{ nb }}</td></tr>{% else %}<tr><td class="muted">—</td></tr>{% endfor %}</tbody></table></div>
+  <h2 style="margin-top:16px">Traitements de cette caméra</h2>
+  <div class="card"><table><tbody>{% for j in cam_jobs %}<tr><td class="small mono">{{ fmt_ts(j.started) }}</td><td>{{ JOB_KINDS[j.kind] }}</td><td>{{ j.status }}</td><td><a class="small" target="_blank" href="/api/jobs/{{ j.id }}/log">journal</a></td></tr>{% else %}<tr><td class="muted">Aucun depuis le démarrage du site.</td></tr>{% endfor %}</tbody></table></div>
+  <p class="small"><a href="{{ url_for('history') }}">Historique et exports CSV →</a></p>
+ </div>
+</div>
+{% endblock %}
