@@ -164,3 +164,12 @@ Analyse à 15 img/s, YOLO26n 640 sur xpu (GPU.0), commit c43724d, 31,0 s de vid�
   l'API ne fournit aujourd'hui que des images fixes, inutilisables pour le suivi et le comptage.
 - Suite : Caltrans (données ouvertes CWWP2, champ `streamingVideoURL`, sans clé) et 511NY
   (champ `VideoUrl` documenté, clé à demander).
+
+## 01/12/2026 — Caméras Caltrans accessibles depuis le Bénin (20:13 heure du PC, 12:13 à Los Angeles)
+- `discover --portal ca --refresh` : 3443 vues de caméra, dont 2200 avec flux vidéo HLS et 1243
+  avec image fixe seulement. Sans clé.
+- Recherche « I-405 » (81 caméras), lecture testée sur les 5 premières (ffprobe, en-tête du flux) :
+  d7-267 1280×720 30 img/s ; d7-323 1280×720 7 img/s ; d7-324 illisible (404 Not Found) ;
+  d7-325 1280×720 15 img/s ; d7-327 768×432 15 img/s. Soit 4 flux lisibles sur 5.
+- Première source vidéo en direct, en haute définition, utilisable depuis le PC : à préférer aux
+  images fixes de 511GA. Cadences hétérogènes (7 à 30 img/s) : la fiche prend min(7,5 ; cadence).
