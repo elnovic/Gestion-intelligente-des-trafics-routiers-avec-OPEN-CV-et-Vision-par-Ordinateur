@@ -52,6 +52,7 @@ class VideoSource:
                  clock: Callable[[], float] = time.monotonic):
         self.camera_id = camera_id
         self.cfg = cfg
+        self.loops = 0                     # retours au début d'un fichier lu en boucle
         self.kind = cfg.kind if cfg.kind != "auto" else detect_kind(cfg.uri)
         self.width = analysis_width
         self.on_state = on_state
@@ -172,6 +173,7 @@ class VideoSource:
                 if self.kind == "file":
                     if self.cfg.loop:
                         self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                        self.loops += 1
                         continue
                     self._set_state(SourceState.ENDED)
                     return
@@ -211,6 +213,7 @@ class VideoSource:
             if not ok:
                 if self.cfg.loop:
                     self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    self.loops += 1
                     ok, im = self._cap.read() if last else (self._cap.grab(), None)
                 if not ok:
                     self._set_state(SourceState.ENDED)

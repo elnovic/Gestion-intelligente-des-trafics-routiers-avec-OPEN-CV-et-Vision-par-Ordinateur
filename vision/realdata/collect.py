@@ -1,7 +1,7 @@
 """Collecte de clips réels sur les flux publics (acteur « Planificateur »).
 
-ffmpeg copie le flux HLS sans réencodage (``-c copy`` : aucun coût de calcul) et le
-découpe en segments de 10 minutes. Chaque segment terminé est ajouté au catalogue
+ffmpeg copie le flux HLS sans réencodage (``-c copy`` : aucun coût de calcul), un appel
+(donc une session HLS neuve) par clip. Chaque segment terminé est ajouté au catalogue
 ``data/clips/catalogue.csv`` ; les colonnes ``meteo`` et ``camera_bougee`` sont à
 compléter à la main en regardant le clip.
 
@@ -60,13 +60,31 @@ def record(uri: str, camera_id: str, out_dir: str = "data/clips", duration_s: fl
     """Enregistre ``duration_s`` secondes du flux en segments ; renvoie les chemins créés."""
     cam_dir = Path(out_dir) / camera_id
     cam_dir.mkdir(parents=True, exist_ok=True)
-    pattern = str(cam_dir / f"{camera_id}_%Y%m%d_%H%M%S.ts")
     before = set(cam_dir.glob("*.ts"))
-    cmd = [ffmpeg_exe(), "-hide_banner", "-loglevel", "warning", "-rw_timeout", "15000000",
-           "-i", uri, "-t", str(int(duration_s)), "-c", "copy", "-map", "0:v:0",
-           "-f", "segment", "-segment_time", str(segment_s), "-reset_timestamps", "1", "-strftime", "1", pattern]
-    print("ffmpeg", " ".join(cmd[1:]), flush=True)
-    subprocess.run(cmd, check=False)
+    # Un appel ffmpeg PAR clip : chaque clip ouvre une nouvelle session HLS. Certains serveurs
+    # (Caltrans/Wowza) refusent (403) les segments d'une session trop longue ; une session courte
+    # par clip évite ce blocage sans multiplier les connexions simultanées.
+    n = max(1, int(round(duration_s / segment_s)))
+    for k in range(n):
+        for attempt in range(3):
+            out = cam_dir / f"{camera_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.ts"
+            cmd = [ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-rw_timeout", "15000000",
+                   "-i", uri, "-t", str(int(segment_s)), "-c", "copy", "-map", "0:v:0", "-y", str(out)]
+            print(f"clip {k + 1}/{n} ({segment_s} s)" + (f", essai {attempt + 1}" if attempt else "") + " ...",
+                  flush=True)
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=segment_s + 90)
+                err = r.stderr
+            except subprocess.TimeoutExpired:
+                err = "délai dépassé"
+            forbidden = err.count("403")
+            if out.exists() and out.stat().st_size > 100_000 and forbidden < 5:
+                break
+            msg = "accès refusé (403) par le serveur" if forbidden else (err.strip().splitlines() or ["?"])[-1][:160]
+            print(f"  échec : {msg} ; nouvelle session dans 20 s", flush=True)
+            if out.exists() and out.stat().st_size <= 100_000:
+                out.unlink()
+            time.sleep(20)
     created = sorted(set(cam_dir.glob("*.ts")) - before)
     rows, paths = [], []
     for ts in created:

@@ -186,6 +186,15 @@ class CameraWorker:
                 self.detector.reset_tracks()
                 self.store.reset()
             self._unusable_since = None
+        loops = getattr(self.source, "loops", 0)
+        if loops != getattr(self, "_loops_seen", 0):
+            # fichier relu depuis le début (diffusion en boucle) : saut d'image attendu, pas un
+            # déplacement de caméra ; suivi repris à zéro (les comptages restent cumulés)
+            self._loops_seen = loops
+            self.detector.reset_tracks()
+            self.store.reset()
+            self.scene.set_reference(frame.image)
+            log.info("[%s] vidéo relue depuis le début (boucle %d)", self.cfg.camera_id, loops)
         if q.usable:
             if not self.camera_moved and self.cfg.rules.camera_moved.enabled and \
                     self.scene.check(frame.image, t):
