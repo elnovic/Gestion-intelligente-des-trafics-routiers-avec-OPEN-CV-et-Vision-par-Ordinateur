@@ -90,3 +90,5 @@ pre.log{margin:0;font:11px/1.35 var(--mono);color:var(--muted);white-space:pre-w
 .hbar{display:grid;grid-template-columns:80px 1fr 90px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
 .hbar .track{height:10px;background:var(--panel2);border-radius:4px;overflow:hidden}.hbar .fill{display:block;height:100%;background:#338ced;border-radius:0 4px 4px 0}
 .hbar .hv{font-family:var(--mono);text-align:right}
+.acts{display:flex;flex-wrap:wrap;gap:6px;min-width:220px}
+@media (max-width:1100px){header.top{height:auto;flex-wrap:wrap;padding:6px 12px;gap:8px}nav{flex-wrap:wrap}nav a{padding:4px 8px}}

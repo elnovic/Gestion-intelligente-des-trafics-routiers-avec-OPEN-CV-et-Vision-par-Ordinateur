@@ -17,7 +17,7 @@
   <div id="prog" class="small muted"></div>
 </div>
 {% endif %}
-<div class="card">
+<div class="card" style="overflow-x:auto">
 <table>
 <thead><tr><th>Caméra</th><th>Source</th><th>Zones</th><th>État</th><th>Actions</th></tr></thead>
 <tbody>
@@ -30,19 +30,22 @@
     {% for clip in clips.get(cid, [])[-1:] %}<div class="muted">{{ clip.largeur }}×{{ clip.hauteur }} · {{ clip.fps }} img/s · {{ clip.duree_s }} s</div>{% endfor %}</td>
   <td class="mono small">{{ c.cfg.lanes|length }} voies · {{ c.cfg.lines|length }} lignes<br>{{ c.cfg.no_stopping_zones|length }} zones · {{ c.cfg.traffic_lights|length }} feux</td>
   <td class="small">{% if running.get(cid) %}<span class="state s-STREAMING">{{ JOB_KINDS[running[cid].kind] }}</span>{% elif i.zones == 0 %}<span class="sev-medium">à configurer</span>{% else %}prête{% endif %}</td>
-  <td style="white-space:nowrap">
+  <td><div class="acts">
+    {% if user.role == 'admin' %}
+    {% if running.get(cid) %}<button class="bad" onclick="stopJob('{{ running[cid].id }}')">Arrêter</button>
+    {% else %}
+      <button class="primary" onclick="startJob('live','{{ cid }}')" {{ 'disabled title="Tracer d\'abord les zones"' if i.zones==0 }}>▶ Diffuser en direct</button>
+      {% if i.file %}<button onclick="startJob('analyse','{{ cid }}')" {{ 'disabled' if i.zones==0 }}>Analyse complète</button>{% endif %}
+    {% endif %}
+    <a class="btn" href="{{ url_for('zones', camera_id=cid) }}">{{ 'Tracer les zones' if i.zones else '⚠ Tracer les zones' }}</a>
+    {% endif %}
     <a class="btn" href="{{ url_for('camera_page', camera_id=cid) }}">Voir en direct</a>
     <a class="btn" href="{{ url_for('results', camera_id=cid) }}">Résultats</a>
     {% if user.role == 'admin' %}
-    <a class="btn" href="{{ url_for('zones', camera_id=cid) }}">Tracer les zones</a>
-    {% if running.get(cid) %}<button class="bad" onclick="stopJob('{{ running[cid].id }}')">Arrêter</button>
-    {% else %}
-      <button onclick="startJob('live','{{ cid }}')" {{ 'disabled' if i.zones==0 }}>Diffuser en direct</button>
-      {% if i.file %}<button onclick="startJob('analyse','{{ cid }}')" {{ 'disabled' if i.zones==0 }}>Analyse complète</button>
-      <button onclick="startJob('stabilize','{{ cid }}')">Stabiliser</button>{% endif %}
-    {% endif %}
+    {% if i.file and not running.get(cid) %}<button onclick="startJob('stabilize','{{ cid }}')">Stabiliser</button>{% endif %}
     <form method="post" action="{{ url_for('camera_delete', camera_id=cid) }}" style="display:inline" onsubmit="return confirm('Retirer la fiche {{ cid }} ? Les vidéos restent sur le disque.')"><input type="hidden" name="csrf" value="{{ csrf }}"><button title="Retirer la fiche">✕</button></form>
     {% endif %}
+  </div>
   </td>
   {% else %}<td colspan="4"><div class="invalid">{{ c.error or 'pas de fiche' }}</div></td>{% endif %}
 </tr>
