@@ -74,6 +74,9 @@ class Publisher:
         self._emit(STREAM_EVENTS, "events.jsonl", "evidence",
                    {"event_id": event_id, "camera_id": self.camera_id, "evidence": evidence})
 
+    def passage(self, data: Dict[str, Any]) -> None:
+        self._emit(STREAM_EVENTS, "passages.jsonl", "passage", data)
+
     def health(self, data: Dict[str, Any]) -> None:
         self._emit(STREAM_HEALTH, "health.jsonl", "health", data)
 

@@ -92,3 +92,7 @@ pre.log{margin:0;font:11px/1.35 var(--mono);color:var(--muted);white-space:pre-w
 .hbar .hv{font-family:var(--mono);text-align:right}
 .acts{display:flex;flex-wrap:wrap;gap:6px;min-width:220px}
 @media (max-width:1100px){header.top{height:auto;flex-wrap:wrap;padding:6px 12px;gap:8px}nav{flex-wrap:wrap}nav a{padding:4px 8px}}
+.passages td{vertical-align:middle}.pthumb{width:72px;height:48px;object-fit:cover;border-radius:4px;display:block;background:var(--panel2)}
+.cls{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.plate{font:700 14px var(--mono);background:#f4f4f4;color:#111;padding:2px 8px;border-radius:4px;border:2px solid #333;letter-spacing:1px}
+button.mini{padding:3px 8px;font-size:12px}

@@ -16,6 +16,8 @@
  <div>
   <h2>Mesures (fenêtre glissante)</h2>
   <div class="card" id="meas"><span class="muted">—</span></div>
+  <h2 style="margin-top:16px">Derniers passages <a class="small" style="font-weight:400" href="/export/passages.csv?camera={{ cam.id }}">export CSV</a></h2>
+  <div class="card" id="pass"><span class="muted">—</span></div>
   <h2 style="margin-top:16px">Derniers événements</h2>
   <div class="card"><table><thead><tr><th>Heure</th><th>Type</th><th>Statut</th></tr></thead><tbody id="evs"></tbody></table></div>
   <p class="small"><a href="{{ url_for('results', camera_id=cam.id) }}">Résultats détaillés →</a>{% if user.role=='admin' %} · <a href="{{ url_for('zones', camera_id=cam.id) }}">Tracer les zones</a>{% endif %}</p>
@@ -66,6 +68,11 @@ async function evs(){
   const r=await fetch(`/api/camera/${CID}/events`); if(!r.ok) return; const e=await r.json();
   document.getElementById('evs').innerHTML=e.map(x=>`<tr class="click" onclick="location.href='/alerts/${x.id}'"><td class="mono small">${new Date(x.ts*1000).toLocaleTimeString('fr-FR')}</td><td class="sev-${x.severity}">${esc(x.type)}</td><td><span class="st st-${x.status}">${SL[x.status]||x.status}</span></td></tr>`).join('')||'<tr><td colspan="3" class="muted">Aucun.</td></tr>';
 }
-state(); evs(); setInterval(state,2000); setInterval(evs,3000);
+async function pass(){
+  const r=await fetch(`/api/passages?camera=${encodeURIComponent(CID)}&limit=12`); if(!r.ok) return;
+  const el=document.getElementById('pass'); if(el.querySelector('.plate')) return;   // ne pas effacer une plaque affichée
+  el.innerHTML=passagesTable(await r.json(),{canPlate:window.CAN_PLATE});
+}
+state(); evs(); pass(); setInterval(state,2000); setInterval(evs,3000); setInterval(pass,2500);
 </script>
 {% endblock %}

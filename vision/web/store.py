@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS audit (
 CREATE TABLE IF NOT EXISTS measures (
   camera_id TEXT, ts REAL, data TEXT);
 CREATE INDEX IF NOT EXISTS ix_measures ON measures(camera_id, ts);
+CREATE TABLE IF NOT EXISTS passages (
+  id TEXT PRIMARY KEY, camera_id TEXT, ts REAL, t REAL, line TEXT, direction TEXT, direction_sign INTEGER,
+  cls TEXT, track_id INTEGER, speed_kmh REAL, plate_status TEXT, plate_conf REAL, plate_ct TEXT,
+  plate_fp TEXT, thumb TEXT, vehicle_width_px INTEGER);
+CREATE INDEX IF NOT EXISTS ix_passages ON passages(camera_id, ts);
 CREATE TABLE IF NOT EXISTS ingest_offsets (path TEXT PRIMARY KEY, offset INTEGER);
 """
 
@@ -222,6 +227,39 @@ class Store:
         q += " ORDER BY ts"
         return [{"camera_id": r[0], "ts": r[1], **json.loads(r[2])} for r in self.conn.execute(q, args)]
 
+    # ------------------------------------------------------------------ passages
+    def add_passage(self, p: dict) -> None:
+        pl = p.get("plate") or {}
+        with self.tx() as c:
+            c.execute("INSERT OR REPLACE INTO passages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (p["id"], p.get("camera_id"), p.get("ts"), p.get("t"), p.get("line"), p.get("direction"),
+                       p.get("direction_sign"), p.get("cls"), p.get("track_id"), p.get("speed_kmh"),
+                       pl.get("status"), pl.get("confidence"), pl.get("ciphertext"), pl.get("fingerprint"),
+                       p.get("thumb"), p.get("vehicle_width_px")))
+
+    def passages(self, camera: Optional[str] = None, limit: int = 50, since: Optional[float] = None,
+                 until: Optional[float] = None) -> List[dict]:
+        q, args = "SELECT * FROM passages WHERE 1=1", []
+        if camera:
+            q += " AND camera_id=?"
+            args.append(camera)
+        if since:
+            q += " AND ts>=?"
+            args.append(since)
+        if until:
+            q += " AND ts<?"
+            args.append(until)
+        q += " ORDER BY ts DESC LIMIT ?"
+        args.append(limit)
+        cur = self.conn.execute(q, args)
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+    def passage(self, pid: str) -> Optional[dict]:
+        cur = self.conn.execute("SELECT * FROM passages WHERE id=?", (pid,))
+        r = cur.fetchone()
+        return dict(zip([d[0] for d in cur.description], r)) if r else None
+
     # ------------------------------------------------------------------ ingestion
     def get_offset(self, path: str) -> int:
         r = self.conn.execute("SELECT offset FROM ingest_offsets WHERE path=?", (path,)).fetchone()
@@ -239,4 +277,6 @@ class Store:
             cur = c.execute("UPDATE events SET plate_ct=NULL, plate_fp=NULL, evidence_status='purged' "
                             "WHERE ts < ? AND (plate_ct IS NOT NULL OR evidence_status != 'purged')", (limit,))
             c.execute("DELETE FROM measures WHERE ts < ?", (limit - 365 * 86400,))
+            c.execute("UPDATE passages SET plate_ct=NULL, plate_fp=NULL WHERE ts < ? AND plate_ct IS NOT NULL",
+                      (limit,))           # RGPD : texte chiffré des plaques effacé après la durée de conservation
             return cur.rowcount

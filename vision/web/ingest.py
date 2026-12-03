@@ -42,6 +42,8 @@ class Ingester:
             if ts - self._last_hist.get(cid, 0) >= self.every:
                 self._last_hist[cid] = ts
                 self.store.add_measures(cid, ts, data)
+        elif kind == "passage":
+            self.store.add_passage(data)
         elif kind == "health":
             self.latest_health[cid] = data
             self.health_seen[cid] = time.time()

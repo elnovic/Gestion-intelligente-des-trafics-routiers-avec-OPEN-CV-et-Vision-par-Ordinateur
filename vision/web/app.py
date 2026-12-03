@@ -99,6 +99,7 @@ def create_app(instance_dir: str = "instance", start_ingester: bool = True, publ
         vault = PlateVault()
     except (VaultKeyMissing, ValueError):
         vault = None
+    app.extensions["trafic"]["vault"] = vault
 
     # ------------------------------------------------------------------ outils
     def cameras() -> dict:
@@ -382,10 +383,12 @@ def create_app(instance_dir: str = "instance", start_ingester: bool = True, publ
                                                    "lines": [l.points for l in c["cfg"].lines]}))
 
     def _snapshot_img(camera_id):
-        img = cv2.imread(str(Path(settings["jsonl_dir"]) / camera_id / "snapshot.jpg"))
-        if img is None:
-            abort(409, "aucune image récente de la caméra (moteur arrêté ?)")
-        return img
+        d = Path(settings["jsonl_dir"]) / camera_id
+        for name in ("frame.jpg", "snapshot.jpg"):       # image de la vidéo, sinon dernière image du flux
+            img = cv2.imread(str(d / name))
+            if img is not None:
+                return img
+        abort(409, "aucune image de la caméra : ouvrir d'abord « Tracer les zones » ou lancer une diffusion")
 
     @app.route("/api/calibrate/<camera_id>/compute", methods=["POST"])
     @login_required("admin")
