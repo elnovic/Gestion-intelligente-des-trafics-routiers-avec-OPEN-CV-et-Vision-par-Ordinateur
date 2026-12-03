@@ -4,8 +4,8 @@ La plaque n'est lue que pour une infraction et seulement si le véhicule est ass
 dans l'image originale (minimisation). Le texte lu passe immédiatement par le coffre
 (chiffrement + empreinte) : il n'est jamais renvoyé ni stocké en clair.
 
-FastALPR détecte la plaque (YOLOv9 ONNX) puis lit les caractères (modèle OCR
-« european-plates », compatible avec le format français AA-123-AA).
+FastALPR détecte la plaque (YOLOv9 ONNX) puis lit les caractères. Modèle OCR « global »
+(plaques de nombreux pays) par défaut, repli sur le modèle européen s'il est indisponible.
 """
 from __future__ import annotations
 
@@ -41,11 +41,19 @@ class PlateReader:
                 return
         try:
             from fast_alpr import ALPR
-            self.alpr = ALPR(detector_model=cfg.detector_model, ocr_model=cfg.ocr_model)
-            self.available = True
         except Exception as exc:
             self.reason = f"FastALPR indisponible ({exc.__class__.__name__})"
             log.warning("lecture de plaques désactivée : %s", exc)
+            return
+        for ocr in dict.fromkeys([cfg.ocr_model, "european-plates-mobile-vit-v2-model"]):
+            try:
+                self.alpr = ALPR(detector_model=cfg.detector_model, ocr_model=ocr)
+                self.available, self.ocr_model = True, ocr
+                log.info("lecture de plaques : détecteur %s, OCR %s", cfg.detector_model, ocr)
+                break
+            except Exception as exc:
+                self.reason = f"FastALPR : modèle {ocr} indisponible ({exc.__class__.__name__})"
+                log.warning("lecture de plaques : %s", self.reason)
 
     def detect_plates(self, crop: np.ndarray) -> List[Box]:
         """Boîtes de plaques dans un recadrage (sert aussi au floutage des preuves)."""
@@ -75,25 +83,33 @@ class PlateReader:
         if x2 - x1 < self.cfg.min_vehicle_width_px:
             ev.plate = {"status": "too_small", "vehicle_width_px": x2 - x1}
             return []
-        crop = original[y1:y2, x1:x2]
+        ev.plate, boxes = self.read_crop(original[y1:y2, x1:x2], ev.id)
+        return [(x1 + a, y1 + b, x1 + c, y1 + d) for a, b, c, d in boxes]
+
+    def read_crop(self, crop: np.ndarray, assoc_id: str) -> Tuple[dict, List[Box]]:
+        """Lit la plaque d'un recadrage de véhicule (repère du recadrage). Le texte est
+        immédiatement chiffré (lié à ``assoc_id``) : seuls le chiffré et l'empreinte sortent."""
+        if not self.available:
+            return {"status": "disabled", "reason": self.reason}, []
+        if crop.shape[1] < self.cfg.min_vehicle_width_px:
+            return {"status": "too_small", "vehicle_width_px": int(crop.shape[1])}, []
         try:
             results = self.alpr.predict(crop)
         except Exception as exc:
-            ev.plate = {"status": "error", "reason": str(exc)}
-            return []
+            return {"status": "error", "reason": str(exc)}, []
         boxes: List[Box] = []
         best = None
         for r in results:
             b = r.detection.bounding_box
-            boxes.append((x1 + int(b.x1), y1 + int(b.y1), x1 + int(b.x2), y1 + int(b.y2)))
+            boxes.append((int(b.x1), int(b.y1), int(b.x2), int(b.y2)))
             if r.ocr is None or not r.ocr.text:
                 continue
             conf = r.ocr.confidence
             conf = float(np.mean(conf)) if isinstance(conf, (list, tuple, np.ndarray)) else float(conf)
             if best is None or conf > best[1]:
-                best = (r.ocr.text, conf)
+                best = (r.ocr.text.replace("_", "").strip(), conf)
+        if not boxes:
+            return {"status": "no_plate"}, []
         if best is None or best[1] < self.cfg.min_confidence:
-            ev.plate = {"status": "unreadable", "confidence": None if best is None else round(best[1], 2)}
-        else:
-            ev.plate = {"status": "read", "confidence": round(best[1], 2), **self.vault.protect(best[0], ev.id)}
-        return boxes
+            return {"status": "unreadable", "confidence": None if best is None else round(best[1], 2)}, boxes
+        return {"status": "read", "confidence": round(best[1], 2), **self.vault.protect(best[0], assoc_id)}, boxes

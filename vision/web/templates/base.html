@@ -40,5 +40,7 @@ async function post(url, body){
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 </script>
+<script src="{{ url_for('static', filename='passages.js') }}"></script>
+<script>window.CAN_PLATE={{ 'true' if user and user.can_view_plates else 'false' }};</script>
 {% block scripts %}{% endblock %}
 </body></html>

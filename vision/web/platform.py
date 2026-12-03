@@ -4,6 +4,7 @@ from __future__ import annotations
 import atexit
 import csv
 import html
+import io
 import json
 import os
 import re
@@ -127,6 +128,13 @@ def register_platform(app, ctx: dict) -> None:
     def is_file_source(c) -> bool:
         return c["cfg"].source.kind in ("file", "auto") and not c["cfg"].source.uri.startswith(("http", "rtsp"))
 
+    def _calibrated(cfg) -> bool:
+        try:
+            from ..geometry.calibration import CalibrationStore
+            return CalibrationStore(cfg.calibration_path).active_version() is not None
+        except Exception:
+            return False
+
     @app.context_processor
     def _platform_ctx():
         return {"JOB_KINDS": KINDS}
@@ -148,7 +156,8 @@ def register_platform(app, ctx: dict) -> None:
             cfg = c["cfg"]
             info[cid] = {"zones": len(cfg.lanes) + len(cfg.lines) + len(cfg.no_stopping_zones) + len(cfg.traffic_lights),
                          "annotated": (out_dir(cid) / "annotated.webm").exists(),
-                         "file": is_file_source(c), "exists": Path(cfg.source.uri).exists()}
+                         "file": is_file_source(c), "exists": Path(cfg.source.uri).exists(),
+                         "calibrated": _calibrated(cfg)}
         return render_template("videos.html", cams=cams, info=info, clips=clips_by_cam, running=running,
                                jobs=jobs.list()[:15])
 
@@ -490,6 +499,64 @@ def register_platform(app, ctx: dict) -> None:
         return jsonify([{"id": e["id"], "ts": e["ts"], "type": EVENT_LABELS_FR.get(e["type"], e["type"]),
                          "severity": e["severity"], "status": e["status"]}
                         for e in store.events(camera=camera_id, limit=15)])
+
+    # ------------------------------------------------------------------ passages (type, sens, vitesse, plaque)
+    PLATE_FR = {"read": "lue", "unreadable": "illisible", "too_small": "trop petite", "no_plate": "non visible",
+                "disabled": "lecture désactivée", "error": "erreur", "no_image": "pas d'image", None: "en cours"}
+
+    def _passage_json(p):
+        return {"id": p["id"], "camera_id": p["camera_id"], "ts": p["ts"], "t": p["t"], "line": p["line"],
+                "direction": p["direction"], "cls": p["cls"], "speed_kmh": p["speed_kmh"],
+                "plate_status": p["plate_status"], "plate": PLATE_FR.get(p["plate_status"], p["plate_status"]),
+                "plate_conf": p["plate_conf"], "has_plate": bool(p["plate_ct"]),
+                "thumb": url_for("passage_thumb", camera_id=p["camera_id"], name=p["thumb"]) if p["thumb"] else None}
+
+    @app.route("/api/passages")
+    @login_required()
+    def api_passages():
+        rows = store.passages(camera=request.args.get("camera") or None,
+                              limit=min(500, int(request.args.get("limit", 30))))
+        return jsonify([_passage_json(p) for p in rows])
+
+    @app.route("/passages/<camera_id>/<name>")
+    @login_required()
+    def passage_thumb(camera_id, name):
+        p = out_dir(secure_filename(camera_id)) / "passages" / secure_filename(name)
+        if not p.exists():
+            abort(404)
+        return send_file(p, max_age=3600)
+
+    @app.route("/api/passages/<pid>/plate", methods=["POST"])
+    @login_required()
+    def api_passage_plate(pid):
+        """Affichage du texte de la plaque, à la demande, réservé aux comptes autorisés, tracé."""
+        vault = app.extensions["trafic"].get("vault")
+        if not g.user["can_view_plates"] or vault is None:
+            store.audit(g.user["username"], "plate_denied", None, f"passage {pid}")
+            return jsonify({"ok": False, "error": "non autorisé"}), 403
+        p = store.passage(pid)
+        if not p or not p["plate_ct"]:
+            abort(404)
+        try:
+            text = vault.decrypt(p["plate_ct"], pid)
+        except Exception:
+            return jsonify({"ok": False, "error": "déchiffrement impossible (clé différente ?)"}), 409
+        store.audit(g.user["username"], "plate_view", None, f"passage {pid}")
+        return jsonify({"ok": True, "plate": text})
+
+    @app.route("/export/passages.csv")
+    @login_required()
+    def export_passages():
+        rows = store.passages(camera=request.args.get("camera") or None, limit=100000)
+        out = io.StringIO()
+        w = csv.writer(out, delimiter=";")
+        w.writerow(["date", "camera", "ligne", "sens", "type", "vitesse_kmh", "plaque_statut", "plaque_confiance"])
+        for p in rows:
+            w.writerow([time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(p["ts"])), p["camera_id"], p["line"],
+                        p["direction"], p["cls"], p["speed_kmh"] if p["speed_kmh"] is not None else "",
+                        PLATE_FR.get(p["plate_status"], p["plate_status"]), p["plate_conf"] or ""])
+        return Response("\ufeff" + out.getvalue(), mimetype="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": "attachment; filename=passages.csv"})
 
     # ------------------------------------------------------------------ résultats
     @app.route("/cameras/<camera_id>/results")

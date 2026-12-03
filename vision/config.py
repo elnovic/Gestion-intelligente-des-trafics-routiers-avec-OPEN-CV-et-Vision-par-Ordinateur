@@ -223,7 +223,7 @@ class PlatesCfg(_Strict):
     enabled: bool = True
     min_vehicle_width_px: int = 120
     detector_model: str = "yolo-v9-t-384-license-plate-end2end"
-    ocr_model: str = "european-plates-mobile-vit-v2-model"
+    ocr_model: str = "global-plates-mobile-vit-v2-model"
     min_confidence: float = 0.5
 
 

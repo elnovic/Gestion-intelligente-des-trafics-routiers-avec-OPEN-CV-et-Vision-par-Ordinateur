@@ -23,6 +23,7 @@ from .evidence.recorder import EvidenceRecorder, anonymize
 from .geometry.calibration import CalibrationStore, GroundCalibration
 from .measures.lanes import LaneGeometry
 from .measures.line_counter import LineCounter
+from .measures.passages import PassageRecorder
 from .measures.zone_monitor import ZoneMonitor
 from .plates.reader import PlateReader
 from .publish.publisher import Publisher
@@ -59,6 +60,7 @@ class CameraWorker:
         self._cal_sig = None
         self.lanes = [LaneGeometry(l) for l in cfg.lanes]
         self.counters = [LineCounter(l) for l in cfg.lines]
+        self.passages = None                   # créé avec le publieur (voir plus bas)
         self.lights = [TrafficLightReader(l) for l in cfg.traffic_lights]
         self.zones: Dict[str, ZoneMonitor] = {}
         self.rules: Optional[RuleEngine] = None
@@ -217,8 +219,15 @@ class CameraWorker:
             vehicle_boxes_orig = [tuple(v * frame.scale for v in d.box) for d in dets]
             for r in self.lights:
                 r.update(frame.image, light_dets, t)
+            if self.passages is None:
+                self.passages = PassageRecorder(self.cid, self.publisher, self.plates, self.cfg.publish.jsonl_dir,
+                                                {l.id: (l.positive_label, l.negative_label) for l in self.cfg.lines})
+            self.passages.observe(tracks, frame)
             for c in self.counters:
-                c.update(tracks)
+                for x in c.update(tracks):
+                    self.passages.on_crossing(x)
+            if frame.index % 50 == 0:
+                self.passages.forget(self.store.tracks.keys())
             for z in self.zones.values():
                 z.update(tracks)
             if self.scene.strikes == 0:     # déplacement suspecté : règles en attente de confirmation
@@ -299,7 +308,8 @@ class CameraWorker:
             col = (40, 40, 235) if tr.fired else CLASS_COLORS.get(tr.cls, (0, 255, 0))
             cv2.rectangle(img, (x1, y1), (x2, y2), col, 3 if tr.fired else 2)
             sp = f" {tr.speed_kmh:.0f} km/h" if tr.speed_kmh is not None else ""
-            txt = f"#{tr.id} {CLASS_SHORT.get(tr.cls, tr.cls)}{sp}"
+            d = self.passages.direction_label.get(tr.id) if self.passages else None
+            txt = f"#{tr.id} {CLASS_SHORT.get(tr.cls, tr.cls)}{sp}" + (f" > {d}" if d else "")
             (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1)
             ty = max(th + 4, y1)
             cv2.rectangle(img, (x1, ty - th - 4), (x1 + tw + 4, ty), col, -1)
@@ -382,6 +392,8 @@ class CameraWorker:
                 c.finalize([tr for tr in self.store.tracks.values() if tr.cls != "person"])
         if self.evidence:
             self.evidence.flush()
+        if self.passages is not None:
+            self.passages.close()
         self.source.stop()
         self._publish_health(state=SourceState.STOPPED)
         if self.eval_dir:

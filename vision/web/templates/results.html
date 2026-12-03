@@ -1,4 +1,7 @@
 {% extends "base.html" %}{% block title %}Résultats · {{ cam.name }}{% endblock %}
+{% block scripts %}<script>
+fetch('/api/passages?camera={{ cam.id }}&limit=100').then(r=>r.json()).then(rows=>{document.getElementById('pass').innerHTML=passagesTable(rows,{canPlate:window.CAN_PLATE});});
+</script>{% endblock %}
 {% block content %}
 <h1>Résultats — {{ cam.name }} <span class="mono small muted">{{ cam.id }}</span></h1>
 <div class="flash">Ces chiffres sont ceux produits par le système sur cette vidéo. Ils ne sont pas une mesure de précision : la précision se mesure en comparant à un comptage manuel (page « Rapports »).</div>
@@ -10,6 +13,8 @@
    <p class="small muted">Lire, mettre en pause, avancer image par image avec la barre de lecture.</p>
    {% else %}<p class="muted">Pas encore de vidéo annotée : lancer « Analyse complète » depuis la page Vidéos ou la page de la caméra.</p>{% endif %}
   </div>
+  <h2 style="margin-top:16px">Passages enregistrés (type, sens, vitesse, plaque) <a class="small" style="font-weight:400" href="/export/passages.csv?camera={{ cam.id }}">export CSV</a></h2>
+  <div class="card" id="pass"><span class="muted">—</span></div>
   <h2 style="margin-top:16px">Événements détectés ({{ events|length }} affichés)</h2>
   <div class="card"><table><thead><tr><th>Heure</th><th>Type</th><th>Gravité</th><th>Statut</th></tr></thead><tbody>
    {% for e in events %}<tr class="click" onclick="location.href='{{ url_for('alert', event_id=e.id) }}'"><td class="mono small">{{ fmt_ts(e.ts) }}</td><td>{{ EVENT_LABELS.get(e.type, e.type) }}</td><td class="sev-{{ e.severity }}">{{ e.severity }}</td><td><span class="st st-{{ e.status }}">{{ STATUS_LABELS.get(e.status, e.status) }}</span></td></tr>
@@ -49,3 +54,6 @@
  </div>
 </div>
 {% endblock %}
+{% block scripts %}<script>
+fetch('/api/passages?camera={{ cam.id }}&limit=100').then(r=>r.json()).then(rows=>{document.getElementById('pass').innerHTML=passagesTable(rows,{canPlate:window.CAN_PLATE});});
+</script>{% endblock %}

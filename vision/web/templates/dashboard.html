@@ -18,6 +18,8 @@
     <h2>Débit des caméras — 30 dernières minutes</h2>
     <div class="card"><div id="flowChart" class="chart"></div><div id="flowLegend" class="legend"></div>
       <details class="small"><summary>Tableau des valeurs</summary><div id="flowTable"></div></details></div>
+    <h2 style="margin-top:16px">Derniers passages, toutes caméras</h2>
+    <div class="card" id="pass"><span class="muted">—</span></div>
     <h2 style="margin-top:16px">Véhicules comptés par catégorie (caméras en direct)</h2>
     <div class="card" id="classes"></div>
     <h2 style="margin-top:16px">Dernières alertes</h2>
@@ -132,6 +134,11 @@ async function refresh(){
     document.getElementById('recent').innerHTML = s.recent.map(e=>`<tr class="click" onclick="location.href='/alerts/${e.id}'"><td class="mono">${fmtT(e.ts)}</td><td class="sev-${e.severity}">${esc(e.type)}</td><td class="mono small">${esc(e.camera)}</td><td><span class="st st-${e.status}">${SL[e.status]||e.status}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">—</td></tr>';
   }catch(e){console.error(e);}
 }
-overview().then(refresh); setInterval(refresh, 2000); setInterval(overview, 10000);
+async function pass(){
+  const r=await fetch('/api/passages?limit=8'); if(!r.ok) return;
+  const el=document.getElementById('pass'); if(el.querySelector('.plate')) return;
+  el.innerHTML=passagesTable(await r.json(),{cam:true,canPlate:window.CAN_PLATE});
+}
+overview().then(refresh); pass(); setInterval(refresh, 2000); setInterval(overview, 10000); setInterval(pass, 3000);
 </script>
 {% endblock %}

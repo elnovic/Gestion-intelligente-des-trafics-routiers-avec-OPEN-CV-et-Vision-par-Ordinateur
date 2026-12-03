@@ -38,6 +38,7 @@
       {% if i.file %}<button onclick="startJob('analyse','{{ cid }}')" {{ 'disabled' if i.zones==0 }}>Analyse complète</button>{% endif %}
     {% endif %}
     <a class="btn" href="{{ url_for('zones', camera_id=cid) }}">{{ 'Tracer les zones' if i.zones else '⚠ Tracer les zones' }}</a>
+    <a class="btn" href="{{ url_for('calibrate', camera_id=cid) }}" title="Nécessaire pour la vitesse">{{ 'Calibration ✓' if i.calibrated else 'Calibrer (vitesse)' }}</a>
     {% endif %}
     <a class="btn" href="{{ url_for('camera_page', camera_id=cid) }}">Voir en direct</a>
     <a class="btn" href="{{ url_for('results', camera_id=cid) }}">Résultats</a>

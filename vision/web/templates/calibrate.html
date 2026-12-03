@@ -1,15 +1,32 @@
 {% extends "base.html" %}{% block title %}Calibration {{ cam.id }}{% endblock %}
 {% block content %}
-<p class="small"><a href="{{ url_for('admin_cameras') }}">← Caméras</a></p>
+<p class="small"><a href="{{ url_for('videos') }}">← Vidéos et caméras</a></p>
 <h1>Calibrer « {{ cam.name }} »</h1>
 <div class="two">
   <div class="card">
     <h2>1. Cliquez au moins 4 points au sol</h2>
     <p class="small muted">Choisissez des repères mesurables : coins de marquages, extrémités de lignes discontinues, bords de voie. Évitez les points alignés. Coordonnées en mètres dans un repère au sol de votre choix (x en travers, y le long de la route).</p>
-    <div class="calib-wrap" id="wrap"><img id="img" src="{{ url_for('snapshot', camera_id=cam.id) }}?t={{ range(1,99999)|random }}"><svg id="svg"></svg></div>
+    <div class="calib-wrap" id="wrap"><img id="img" src="{{ url_for('camera_frame', camera_id=cam.id) }}?t={{ range(1,99999)|random }}" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='{{ url_for('snapshot', camera_id=cam.id) }}';}"><svg id="svg"></svg></div>
     <p class="small"><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="ov" checked onchange="redraw()"> Afficher voies et lignes de la fiche</label></p>
   </div>
   <div>
+    <div class="card" style="margin-bottom:16px">
+      <h2>Méthode rapide : un rectangle de marquage</h2>
+      <p class="small muted">Cliquer 4 points dans cet ordre : <b>1</b> proche-gauche, <b>2</b> proche-droite, <b>3</b> loin-droite, <b>4</b> loin-gauche, sur des repères dont on connaît l'écart réel (bords d'une voie, début de deux tirets successifs). Puis choisir les dimensions :</p>
+      <div class="inline">
+        <label>Modèle<select id="preset" onchange="applyPreset()">
+          <option value="">— dimensions manuelles —</option>
+          <option value="3.66,12.19">Autoroute États-Unis : 1 voie (3,66 m) × 1 tiret + 1 intervalle (12,19 m)</option>
+          <option value="3.66,24.38">Autoroute États-Unis : 1 voie × 2 cycles de tirets (24,38 m)</option>
+          <option value="3.5,13">Autoroute France : 1 voie (3,5 m) × tiret 3 m + intervalle 10 m (13 m)</option>
+          <option value="3.5,10">Route France : 1 voie (3,5 m) × tiret 3 m + intervalle 7 m (10 m)</option>
+        </select></label>
+        <label>Largeur (m)<input id="rw" style="width:70px" value="3.66"></label>
+        <label>Longueur (m)<input id="rl" style="width:70px" value="12.19"></label>
+        <button onclick="fillRect()">Remplir les coordonnées</button>
+      </div>
+      <p class="small muted">Les dimensions des modèles sont les valeurs réglementaires usuelles ; les vérifier sur place ou sur une vue aérienne si possible (l'erreur de calibration se reporte sur la vitesse).</p>
+    </div>
     <div class="card">
       <h2>2. Coordonnées réelles</h2>
       <table><thead><tr><th>#</th><th class="num">x px</th><th class="num">y px</th><th>X (m)</th><th>Y (m)</th><th></th></tr></thead><tbody id="pts"></tbody></table>
@@ -50,6 +67,14 @@ function redraw(){
   document.getElementById('pts').innerHTML=pts.map((p,i)=>`<tr><td>${i+1}</td><td class="num">${p.x}</td><td class="num">${p.y}</td>
     <td><input style="width:80px" value="${p.X}" oninput="pts[${i}].X=this.value"></td><td><input style="width:80px" value="${p.Y}" oninput="pts[${i}].Y=this.value"></td>
     <td><button onclick="pts.splice(${i},1);redraw()">✕</button></td></tr>`).join('');
+}
+function applyPreset(){ const v=document.getElementById('preset').value; if(!v) return; const [w,l]=v.split(','); document.getElementById('rw').value=w; document.getElementById('rl').value=l; }
+function fillRect(){
+  if(pts.length<4){ alert('Cliquer d\'abord les 4 coins (proche-gauche, proche-droite, loin-droite, loin-gauche).'); return; }
+  const w=parseFloat(document.getElementById('rw').value), l=parseFloat(document.getElementById('rl').value);
+  if(!(w>0&&l>0)){ alert('Largeur et longueur en mètres.'); return; }
+  const W=[[0,0],[w,0],[w,l],[0,l]];
+  pts=pts.slice(-4).map((p,i)=>({...p,X:W[i][0],Y:W[i][1]})); redraw(); compute();
 }
 function payload(){return {image_points:pts.map(p=>[p.x,p.y]), world_points:pts.map(p=>[parseFloat(p.X),parseFloat(p.Y)])};}
 async function compute(){
