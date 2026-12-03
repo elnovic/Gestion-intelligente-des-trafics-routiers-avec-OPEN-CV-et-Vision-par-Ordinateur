@@ -200,6 +200,75 @@ def register_platform(app, ctx: dict) -> None:
         flash(f"Fiche {camera_id} retirée (renommée en .yaml.supprime ; vidéos conservées).")
         return redirect(url_for("videos"))
 
+    # ------------------------------------------------------------------ supervision (tableau de bord)
+    def _is_live(cid: str) -> bool:
+        return ingester.is_active(cid)
+
+    @app.route("/api/overview")
+    @login_required()
+    def api_overview():
+        """Débit par caméra (minute par minute, 30 dernières minutes) et répartition par catégorie."""
+        now = time.time()
+        since = now - 30 * 60
+        names = {cid: c["name"] for cid, c in cameras().items()}
+        buckets: dict = {}
+        for r in store.measures(None, since, now):
+            flow = sum(float(l.get("flow_veh_h") or 0) for l in (r.get("lines") or {}).values())
+            buckets.setdefault(r["camera_id"], {})[int(r["ts"] // 60)] = flow
+        minutes = list(range(int(since // 60) + 1, int(now // 60) + 1))
+        series = [{"id": cid, "name": names.get(cid, cid),
+                   "values": [b.get(m) for m in minutes]}
+                  for cid, b in sorted(buckets.items(), key=lambda kv: -sum(kv[1].values()))[:4]]
+        classes = {"car": 0, "motorcycle": 0, "bus": 0, "truck": 0}
+        total, flow_total, live = 0, 0.0, []
+        for cid, m in ingester.latest_measures.items():
+            if not _is_live(cid) or not m:
+                continue
+            live.append(cid)
+            for l in (m.get("lines") or {}).values():
+                total += int(l.get("total") or 0)
+                flow_total += float(l.get("flow_veh_h") or 0)
+                for cl in (l.get("totals") or {}).values():
+                    for k, v in cl.items():
+                        classes[k] = classes.get(k, 0) + int(v)
+        return jsonify({"minutes": [m * 60 for m in minutes], "series": series, "classes": classes,
+                        "total": total, "flow": round(flow_total), "live": live})
+
+    @app.route("/api/demo/start", methods=["POST"])
+    @login_required("admin")
+    def api_demo_start():
+        """Lance la diffusion en direct sur 4 caméras prêtes (flux en direct d'abord, puis vidéos)."""
+        ready = []
+        for cid, c in cameras().items():
+            cfg = c["cfg"]
+            if cfg is None or not (cfg.lanes or cfg.lines):
+                continue
+            if not is_file_source(c) or Path(cfg.source.uri).exists():
+                ready.append((0 if not is_file_source(c) else 1, cid, c))
+        ready.sort(key=lambda x: (x[0], x[1]))
+        started, skipped = [], []
+        for _, cid, c in ready:
+            if len(started) + len([j for j in jobs.list() if j.returncode is None and j.kind == "live"]) >= 4:
+                break
+            if jobs.running(cid):
+                continue
+            try:
+                jobs.start("live", cid, c["path"], c["cfg"].source.uri)
+                started.append(cid)
+            except RuntimeError as exc:
+                skipped.append(f"{cid} : {exc}")
+        store.audit(g.user["username"], "demo_start", None, ", ".join(started))
+        return jsonify({"ok": bool(started), "started": started, "skipped": skipped,
+                        "error": None if started else "aucune caméra prête (zones à tracer) ou déjà en cours"})
+
+    @app.route("/api/demo/stop", methods=["POST"])
+    @login_required("admin")
+    def api_demo_stop():
+        n = len([j for j in jobs.list() if j.returncode is None])
+        jobs.stop_all()
+        store.audit(g.user["username"], "demo_stop", None, str(n))
+        return jsonify({"ok": True, "stopped": n})
+
     # ------------------------------------------------------------------ caméras 511 (flux publics)
     @app.route("/cameras511")
     @login_required("admin")

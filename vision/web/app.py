@@ -196,7 +196,8 @@ def create_app(instance_dir: str = "instance", start_ingester: bool = True, publ
         for cid, c in cameras().items():
             cams.append({"id": cid, "name": c["name"], "error": c["error"],
                          "health": ingester.latest_health.get(cid), "measures": ingester.latest_measures.get(cid),
-                         "snapshot": url_for("snapshot", camera_id=cid), "live": _live_recent(cid)})
+                         "snapshot": url_for("snapshot", camera_id=cid), "live": _live_recent(cid),
+                         "active": ingester.is_active(cid)})
         recent = store.events(limit=8)
         return jsonify({"cameras": cams, "counts": store.counts_by_status(),
                         "recent": [{"id": e["id"], "type": EVENT_LABELS_FR.get(e["type"], e["type"]),

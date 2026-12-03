@@ -1,13 +1,26 @@
 {% extends "base.html" %}{% block title %}Tableau de bord{% endblock %}
 {% block content %}
-<div class="kpis" id="kpis"></div>
+<div class="dash-head">
+  <div class="kpis" id="kpis"></div>
+  {% if user.role == 'admin' %}<div class="demo-ctl">
+    <button class="primary" id="demoBtn" onclick="demo('start')">▶ Lancer la supervision (4 caméras)</button>
+    <button onclick="demo('stop')">■ Tout arrêter</button>
+    <div class="small muted" id="demoMsg"></div>
+  </div>{% endif %}
+</div>
 <div class="two">
   <div>
-    <h2>Caméras</h2>
-    <div class="grid cams" id="cams"><div class="card muted">Chargement…</div></div>
+    <h2>Caméras en direct</h2>
+    <div class="grid cams2" id="cams"><div class="card muted">Chargement…</div></div>
+    <details class="card idle" id="idleBox" style="margin-top:12px"><summary id="idleSum">Autres caméras</summary><div id="idle"></div></details>
   </div>
   <div>
-    <h2>Dernières alertes</h2>
+    <h2>Débit des caméras — 30 dernières minutes</h2>
+    <div class="card"><div id="flowChart" class="chart"></div><div id="flowLegend" class="legend"></div>
+      <details class="small"><summary>Tableau des valeurs</summary><div id="flowTable"></div></details></div>
+    <h2 style="margin-top:16px">Véhicules comptés par catégorie (caméras en direct)</h2>
+    <div class="card" id="classes"></div>
+    <h2 style="margin-top:16px">Dernières alertes</h2>
     <div class="card"><table><thead><tr><th>Heure</th><th>Type</th><th>Caméra</th><th>Statut</th></tr></thead><tbody id="recent"></tbody></table>
     <p class="small"><a href="{{ url_for('alerts') }}">Toutes les alertes →</a></p></div>
     <h2 style="margin-top:16px">Décisions par type</h2>
@@ -47,14 +60,71 @@ function camCard(c){
    ${lanes?`<table><thead><tr><th>Voie</th><th class="num">Véh.</th><th class="num">Occup.</th><th class="num">km/h</th><th class="num">File</th><th>Niveau</th></tr></thead><tbody>${lanes}</tbody></table>`:''}
    <div style="margin-top:8px">${lines}</div><div style="margin-top:6px">${lights}</div></div>`;
 }
+const PAL=['#338ced','#e76624','#00a888','#d28e05'];
+const CLS=[['car','Voitures'],['truck','Camions'],['bus','Bus'],['motorcycle','Motos']];
+function idleRow(c){
+  const h=c.health||{}; const STL={ENDED:'terminée',STOPPED:'arrêtée',OFFLINE:'hors ligne'};
+  return `<div class="idle-row"><a href="/camera/${encodeURIComponent(c.id)}">${esc(c.name)}</a><span class="small muted">${esc(STL[h.state]||(h.state?h.state.toLowerCase():'jamais lancée'))}</span></div>`;
+}
+async function demo(what){
+  const m=document.getElementById('demoMsg'); m.textContent= what==='start'?'Démarrage…':'Arrêt…';
+  const r=await post('/api/demo/'+what);
+  m.textContent = what==='start' ? (r.ok?`Démarrée : ${r.started.join(', ')}. Les images arrivent en 10 à 30 s.`:(r.error||'échec')) : `${r.stopped} traitement(s) arrêté(s).`;
+  refresh();
+}
+function lineChart(el, minutes, series){
+  const W=640,H=220,L=48,R=12,T=12,B=26;
+  const all=series.flatMap(s=>s.values.filter(v=>v!=null));
+  if(!all.length){ el.innerHTML='<div class="muted small" style="padding:40px 0;text-align:center">Pas encore de mesures : lancer la supervision.</div>'; return; }
+  const ymax=Math.max(60, Math.ceil(Math.max(...all)/100)*100);
+  const x=i=>L+(W-L-R)*i/Math.max(1,minutes.length-1), y=v=>T+(H-T-B)*(1-v/ymax);
+  let g='';
+  for(let k=0;k<=4;k++){ const v=ymax*k/4; g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" class="grid-l"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" class="ax">${Math.round(v)}</text>`; }
+  for(let i=0;i<minutes.length;i+=10){ g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle" class="ax">${new Date(minutes[i]*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</text>`; }
+  series.forEach((s,si)=>{
+    let d='', pen=false;
+    s.values.forEach((v,i)=>{ if(v==null){pen=false;return;} d+=(pen?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1); pen=true; });
+    g+=`<path d="${d}" fill="none" stroke="${PAL[si]}" stroke-width="2" stroke-linejoin="round"/>`;
+    const li=s.values.map((v,i)=>[v,i]).filter(p=>p[0]!=null).pop();
+    if(li) g+=`<circle cx="${x(li[1])}" cy="${y(li[0])}" r="4" fill="${PAL[si]}" stroke="var(--panel)" stroke-width="2"/>`;
+  });
+  g+=`<line id="xh" y1="${T}" y2="${H-B}" class="xh" style="display:none"/>`;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Débit en véhicules par heure, par caméra">${g}<text x="${L}" y="${T-2}" class="ax">véh/h</text><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent" id="hit"/></svg><div class="tip" id="tip"></div>`;
+  const svg=el.querySelector('svg'), tip=el.querySelector('#tip'), xh=el.querySelector('#xh');
+  svg.addEventListener('mousemove',ev=>{
+    const r=svg.getBoundingClientRect(), px=(ev.clientX-r.left)*W/r.width;
+    const i=Math.max(0,Math.min(minutes.length-1,Math.round((px-L)/(W-L-R)*(minutes.length-1))));
+    xh.setAttribute('x1',x(i)); xh.setAttribute('x2',x(i)); xh.style.display='';
+    tip.style.display='block'; tip.style.left=Math.min(r.width-180,(x(i)*r.width/W)+10)+'px';
+    tip.innerHTML=`<b>${new Date(minutes[i]*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</b>`+series.map((s,si)=>`<div><span class="sw" style="background:${PAL[si]}"></span>${esc(s.name.slice(0,28))} : ${s.values[i]==null?'—':Math.round(s.values[i])+' véh/h'}</div>`).join('');
+  });
+  svg.addEventListener('mouseleave',()=>{tip.style.display='none'; xh.style.display='none';});
+}
+async function overview(){
+  const r=await fetch('/api/overview'); if(!r.ok) return; const o=await r.json();
+  lineChart(document.getElementById('flowChart'), o.minutes, o.series);
+  document.getElementById('flowLegend').innerHTML=o.series.map((s,si)=>`<span><span class="sw" style="background:${PAL[si]}"></span>${esc(s.name)}</span>`).join('');
+  const last=o.series.map(s=>{const v=s.values.filter(x=>x!=null).pop(); return `<tr><td>${esc(s.name)}</td><td class="num">${v==null?'—':Math.round(v)}</td></tr>`;}).join('');
+  document.getElementById('flowTable').innerHTML=`<table><thead><tr><th>Caméra</th><th class="num">Dernier débit (véh/h)</th></tr></thead><tbody>${last||'<tr><td colspan="2" class="muted">—</td></tr>'}</tbody></table>`;
+  const tot=Object.values(o.classes).reduce((a,b)=>a+b,0), max=Math.max(1,...Object.values(o.classes));
+  document.getElementById('classes').innerHTML = tot ? CLS.map(([k,lab])=>`<div class="hbar"><span class="hl">${lab}</span><span class="track"><span class="fill" style="width:${(100*o.classes[k]/max).toFixed(1)}%"></span></span><span class="hv">${o.classes[k]} <span class="muted">(${(100*o.classes[k]/tot).toFixed(0)} %)</span></span></div>`).join('')+`<p class="small muted">Cumul depuis le lancement de chaque diffusion. Une vidéo diffusée en boucle est comptée à chaque passage.</p>`
+    : '<div class="muted small">Aucune caméra en direct.</div>';
+  window._ov=o;
+}
 async function refresh(){
   try{
     const r=await fetch('/api/state'); if(r.status===401){location.href='/login';return;}
     const s=await r.json();
-    document.getElementById('cams').innerHTML = s.cameras.length? s.cameras.map(camCard).join('') : '<div class="card muted">Aucune caméra. <a href="/videos">Ajouter une vidéo →</a></div>';
-    const c=s.counts;
+    const act=s.cameras.filter(x=>x.active), idle=s.cameras.filter(x=>!x.active);
+    document.getElementById('cams').innerHTML = act.length? act.map(camCard).join('') : `<div class="card muted">Aucune caméra en direct.${s.cameras.length?' Cliquer « Lancer la supervision » ou ouvrir une caméra ci-dessous.':' <a href="/videos">Ajouter une vidéo →</a>'}</div>`;
+    document.getElementById('idle').innerHTML = idle.map(idleRow).join('');
+    document.getElementById('idleSum').textContent = `Autres caméras (${idle.length})`;
+    document.getElementById('idleBox').style.display = idle.length? '' : 'none';
+    const c=s.counts, o=window._ov||{total:0,flow:0};
     document.getElementById('kpis').innerHTML=
-      `<div class="kpi"><b>${s.cameras.filter(x=>x.health&&x.health.state==='STREAMING').length}/${s.cameras.length}</b><span>caméras actives</span></div>
+      `<div class="kpi"><b style="color:var(--ok)">${act.length}<small class="muted">/${s.cameras.length}</small></b><span>caméras en direct</span></div>
+       <div class="kpi"><b>${(o.total||0).toLocaleString('fr-FR')}</b><span>véhicules comptés</span></div>
+       <div class="kpi"><b>${(o.flow||0).toLocaleString('fr-FR')}</b><span>débit total (véh/h)</span></div>
        <div class="kpi"><b style="color:var(--accent)">${c.NOUVEAU||0}</b><span>alertes nouvelles</span></div>
        <div class="kpi"><b style="color:var(--info)">${c.EN_COURS||0}</b><span>en cours de traitement</span></div>
        <div class="kpi"><b style="color:var(--ok)">${c.CONFIRME||0}</b><span>confirmées</span></div>
@@ -62,6 +132,6 @@ async function refresh(){
     document.getElementById('recent').innerHTML = s.recent.map(e=>`<tr class="click" onclick="location.href='/alerts/${e.id}'"><td class="mono">${fmtT(e.ts)}</td><td class="sev-${e.severity}">${esc(e.type)}</td><td class="mono small">${esc(e.camera)}</td><td><span class="st st-${e.status}">${SL[e.status]||e.status}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">—</td></tr>';
   }catch(e){console.error(e);}
 }
-refresh(); setInterval(refresh, 2000);
+overview().then(refresh); setInterval(refresh, 2000); setInterval(overview, 10000);
 </script>
 {% endblock %}

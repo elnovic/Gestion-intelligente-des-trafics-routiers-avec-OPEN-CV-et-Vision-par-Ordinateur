@@ -22,6 +22,7 @@ class Ingester:
         self.every = measures_history_every_s
         self.latest_measures: Dict[str, dict] = {}
         self.latest_health: Dict[str, dict] = {}
+        self.health_seen: Dict[str, float] = {}      # heure de réception (le processus peut avoir été arrêté)
         self._last_hist: Dict[str, float] = {}
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -43,6 +44,12 @@ class Ingester:
                 self.store.add_measures(cid, ts, data)
         elif kind == "health":
             self.latest_health[cid] = data
+            self.health_seen[cid] = time.time()
+
+    def is_active(self, cid: str, max_age_s: float = 30.0) -> bool:
+        """Caméra en cours d'analyse : dernier état « STREAMING » reçu depuis moins de ``max_age_s``."""
+        h = self.latest_health.get(cid) or {}
+        return h.get("state") == "STREAMING" and time.time() - self.health_seen.get(cid, 0) < max_age_s
 
     def prime(self) -> None:
         """Au démarrage : relit la dernière mesure et le dernier état publiés de chaque caméra."""
