@@ -2,10 +2,10 @@
 const PCLS={car:'Voiture',motorcycle:'Moto',bus:'Bus',truck:'Camion'};
 function passagesTable(rows, opts){
   opts=opts||{};
-  if(!rows.length) return `<div class="muted small" style="padding:14px 0">Aucun passage pour l'instant : les véhicules apparaissent ici dès qu'ils franchissent une ligne de comptage.</div>`;
+  if(!rows.length) return emptyBlock('Aucun passage pour l\u2019instant','Chaque véhicule qui franchit une ligne de comptage s\u2019inscrit ici avec son type, son sens, sa vitesse et sa plaque.','',true);
   return `<table class="passages"><thead><tr><th></th><th>Heure</th>${opts.cam?'<th>Caméra</th>':''}<th>Type</th><th>Sens</th><th class="num">Vitesse</th><th>Plaque</th></tr></thead><tbody>`+
    rows.map(p=>`<tr>
-     <td>${p.thumb?`<img class="pthumb" src="${p.thumb}" loading="lazy" alt="">`:'<span class="pthumb"></span>'}</td>
+     <td>${p.thumb?`<img class="pthumb" src="${p.thumb}" loading="lazy" alt="">`:'<span class="pthumb" title="Pas de vignette"></span>'}</td>
      <td class="mono">${new Date(p.ts*1000).toLocaleTimeString('fr-FR')}</td>
      ${opts.cam?`<td class="mono small">${esc(p.camera_id)}</td>`:''}
      <td><span class="cls cls-${esc(p.cls)}">${esc(PCLS[p.cls]||p.cls)}</span></td>

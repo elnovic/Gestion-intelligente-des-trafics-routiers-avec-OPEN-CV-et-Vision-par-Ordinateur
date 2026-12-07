@@ -30,8 +30,8 @@
     <p class="small muted">Une alerte rejetée est comptée comme fausse alerte.</p></div>
   </div>
 </div>
-<h2 style="margin-top:20px">Derniers passages, toutes caméras</h2>
-<div class="card" id="pass"><span class="muted">—</span></div>
+<h2 style="margin-top:24px">Derniers passages, toutes caméras</h2>
+<div class="card" id="pass"><span class="muted">Chargement…</span></div>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -57,12 +57,12 @@ function camCard(c){
   return `<div class="card"><h3><a href="/camera/${encodeURIComponent(c.id)}">${esc(c.name)}</a><span class="state s-${esc(st)}">${esc(STL[st]||st)}</span></h3>
    <div class="small muted mono">${esc(c.id)} · ${h.fps?h.fps+' img/s':''} ${h.backend?'· '+esc(h.backend):''} ${h.latency_ms?'· latence '+Math.round(h.latency_ms)+' ms':''} ${h.calibration_version?'· calib. v'+h.calibration_version:''}</div>
    ${c.error?`<div class="invalid">${esc(c.error)}</div>`:''}
-   <a href="/camera/${encodeURIComponent(c.id)}"><img class="snap" src="${img}" onerror="this.style.visibility='hidden'"></a>
+   <a href="/camera/${encodeURIComponent(c.id)}"><img class="snap" src="${img}" data-empty="Le traitement n\u2019a pas encore envoyé d\u2019image : elle arrive dans les premières secondes de la diffusion."></a>
    ${inval}
    ${lanes?`<table><thead><tr><th>Voie</th><th class="num">Véh.</th><th class="num">Occup.</th><th class="num">km/h</th><th class="num">File</th><th>Niveau</th></tr></thead><tbody>${lanes}</tbody></table>`:''}
    <div style="margin-top:8px">${lines}</div><div style="margin-top:6px">${lights}</div></div>`;
 }
-const PAL=['#338ced','#e76624','#00a888','#d28e05'];
+const PAL=['#0066ff','#e8590c','#00a88a','#7a3ff2'];
 const CLS=[['car','Voitures'],['truck','Camions'],['bus','Bus'],['motorcycle','Motos']];
 function idleRow(c){
   const h=c.health||{}; const STL={ENDED:'terminée',STOPPED:'arrêtée',OFFLINE:'hors ligne'};
@@ -77,7 +77,7 @@ async function demo(what){
 function lineChart(el, minutes, series){
   const W=640,H=220,L=48,R=12,T=12,B=26;
   const all=series.flatMap(s=>s.values.filter(v=>v!=null));
-  if(!all.length){ el.innerHTML='<div class="muted small" style="padding:40px 0;text-align:center">Pas encore de mesures : lancer la supervision.</div>'; return; }
+  if(!all.length){ el.innerHTML=emptyBlock('Pas encore de mesures','Le débit s\u2019affiche ici dès qu\u2019une caméra a diffusé quelques minutes.'); return; }
   const ymax=Math.max(60, Math.ceil(Math.max(...all)/100)*100);
   const x=i=>L+(W-L-R)*i/Math.max(1,minutes.length-1), y=v=>T+(H-T-B)*(1-v/ymax);
   let g='';
@@ -110,7 +110,7 @@ async function overview(){
   document.getElementById('flowTable').innerHTML=`<table><thead><tr><th>Caméra</th><th class="num">Dernier débit (véh/h)</th></tr></thead><tbody>${last||'<tr><td colspan="2" class="muted">—</td></tr>'}</tbody></table>`;
   const tot=Object.values(o.classes).reduce((a,b)=>a+b,0), max=Math.max(1,...Object.values(o.classes));
   document.getElementById('classes').innerHTML = tot ? CLS.map(([k,lab])=>`<div class="hbar"><span class="hl">${lab}</span><span class="track"><span class="fill" style="width:${(100*o.classes[k]/max).toFixed(1)}%"></span></span><span class="hv">${o.classes[k]} <span class="muted">(${(100*o.classes[k]/tot).toFixed(0)} %)</span></span></div>`).join('')+`<p class="small muted">Cumul depuis le lancement de chaque diffusion. Une vidéo diffusée en boucle est comptée à chaque passage.</p>`
-    : '<div class="muted small">Aucune caméra en direct.</div>';
+    : emptyBlock('Aucun véhicule compté','Les catégories apparaissent dès qu\u2019une caméra est en direct.','',true);
   window._ov=o;
 }
 async function refresh(){
@@ -118,7 +118,7 @@ async function refresh(){
     const r=await fetch('/api/state'); if(r.status===401){location.href='/login';return;}
     const s=await r.json();
     const act=s.cameras.filter(x=>x.active), idle=s.cameras.filter(x=>!x.active);
-    document.getElementById('cams').innerHTML = act.length? act.map(camCard).join('') : `<div class="card muted">Aucune caméra en direct.${s.cameras.length?' Cliquer « Lancer la supervision » ou ouvrir une caméra ci-dessous.':' <a href="/videos">Ajouter une vidéo →</a>'}</div>`;
+    document.getElementById('cams').innerHTML = act.length? act.map(camCard).join('') : emptyBlock('Aucune caméra en direct', s.cameras.length?'Lancez la supervision pour diffuser les quatre premières caméras, ou choisissez-en une dans la liste.':'Ajoutez une vidéo pour commencer : le système la lit comme une caméra et détecte les véhicules.', `<a class="btn primary" href="/videos">${s.cameras.length?'Choisir une caméra':'Ajouter une vidéo'}</a>`);
     document.getElementById('idle').innerHTML = idle.map(idleRow).join('');
     document.getElementById('idleSum').textContent = `Autres caméras (${idle.length})`;
     document.getElementById('idleBox').style.display = idle.length? '' : 'none';

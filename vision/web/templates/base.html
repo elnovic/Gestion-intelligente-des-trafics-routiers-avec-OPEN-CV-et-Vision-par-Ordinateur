@@ -2,31 +2,45 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Trafic{% endblock %} · Gestion intelligente du trafic</title>
+<title>{% block title %}Trafic{% endblock %} · Trafic Vision</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 <script>window.CSRF="{{ csrf }}";</script>
 </head>
 <body class="{{ 'app' if user else 'guest' }}">
+{# icônes « line art », traits fins et angles arrondis (charte 5.1) #}
+{% macro ic(name) %}<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">{{ {
+ 'grid':'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+ 'bell':'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+ 'video':'<rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/>',
+ 'globe':'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+ 'plate':'<rect x="2" y="6.5" width="20" height="11" rx="2"/><path d="M6 10.5h3M11 10.5h2M15 10.5h3M6 14h12"/>',
+ 'clock':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ 'file':'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+ 'sliders':'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+ 'users':'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+ 'shield':'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>'
+}[name]|safe }}</svg>{% endmacro %}
 {% if user %}
 <aside class="side">
-  <a class="sign" href="{{ url_for('dashboard') }}"><b>Trafic Vision</b><span>Supervision du trafic routier</span></a>
+  <a class="brand" href="{{ url_for('dashboard') }}"><b>Trafic Vision</b><span>Supervision du trafic routier</span></a>
   <nav>
     {% set ep = request.endpoint %}
     <div class="navgrp">Exploitation</div>
-    <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}">Tableau de bord</a>
-    <a href="{{ url_for('alerts') }}" class="{{ 'on' if ep in ('alerts','alert') }}">Alertes{% if nb_new %}<span class="badge">{{ nb_new }}</span>{% endif %}</a>
-    <a href="{{ url_for('videos') }}" class="{{ 'on' if ep in ('videos','zones','camera_page','results') }}">Vidéos et caméras</a>
-    {% if user.role == 'admin' %}<a href="{{ url_for('cameras511') }}" class="{{ 'on' if ep=='cameras511' }}">Caméras publiques</a>{% endif %}
+    <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}">{{ ic('grid') }}Tableau de bord</a>
+    <a href="{{ url_for('alerts') }}" class="{{ 'on' if ep in ('alerts','alert') }}">{{ ic('bell') }}Alertes{% if nb_new %}<span class="badge">{{ nb_new }}</span>{% endif %}</a>
+    <a href="{{ url_for('videos') }}" class="{{ 'on' if ep in ('videos','zones','camera_page','results') }}">{{ ic('video') }}Vidéos et caméras</a>
+    {% if user.role == 'admin' %}<a href="{{ url_for('cameras511') }}" class="{{ 'on' if ep=='cameras511' }}">{{ ic('globe') }}Caméras publiques</a>{% endif %}
     <div class="navgrp">Analyse</div>
-    <a href="{{ url_for('history') }}" class="{{ 'on' if ep=='history' }}">Historique</a>
-    <a href="{{ url_for('reports') }}" class="{{ 'on' if ep in ('reports','report') }}">Rapports</a>
+    <a href="{{ url_for('plates_proof') }}" class="{{ 'on' if ep=='plates_proof' }}">{{ ic('plate') }}Lecture de plaques</a>
+    <a href="{{ url_for('history') }}" class="{{ 'on' if ep=='history' }}">{{ ic('clock') }}Historique</a>
+    <a href="{{ url_for('reports') }}" class="{{ 'on' if ep in ('reports','report') }}">{{ ic('file') }}Rapports</a>
     {% if user.role == 'admin' %}
     <div class="navgrp">Administration</div>
-    <a href="{{ url_for('admin_cameras') }}" class="{{ 'on' if ep in ('admin_cameras','calibrate') }}">Calibration</a>
-    <a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep=='admin_users' }}">Utilisateurs</a>
-    <a href="{{ url_for('admin_audit') }}" class="{{ 'on' if ep=='admin_audit' }}">Journal d'audit</a>
+    <a href="{{ url_for('admin_cameras') }}" class="{{ 'on' if ep in ('admin_cameras','calibrate') }}">{{ ic('sliders') }}Calibration</a>
+    <a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep=='admin_users' }}">{{ ic('users') }}Utilisateurs</a>
+    <a href="{{ url_for('admin_audit') }}" class="{{ 'on' if ep=='admin_audit' }}">{{ ic('shield') }}Journal d'audit</a>
     {% endif %}
   </nav>
   <div class="who"><a href="{{ url_for('account') }}">{{ user.username }}</a><span>{{ 'Administrateur' if user.role=='admin' else 'Opérateur' }}</span><a class="out" href="{{ url_for('logout') }}">Se déconnecter</a></div>
@@ -44,6 +58,20 @@ async function post(url, body){
   return j;
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+/* Une image qui ne charge pas est remplacée par un bloc explicatif, jamais par un carré vide.
+   Usage : <img data-empty="Message affiché à la place"> */
+const IC_IMG='<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/></svg>';
+document.addEventListener('error',e=>{
+  const t=e.target;
+  if(!t||t.tagName!=='IMG'||t.dataset.empty===undefined) return;
+  const d=document.createElement('div');
+  d.className=(t.dataset.emptyClass||'empty-frame');
+  d.innerHTML=IC_IMG+'<b>Pas d’image pour l’instant</b><span>'+esc(t.dataset.empty)+'</span>';
+  t.replaceWith(d);
+},true);
+function emptyBlock(title,text,actionsHtml,slim){
+  return `<div class="empty${slim?' slim':''}">${IC_IMG}<div><b>${esc(title)}</b>${text?`<br><span>${esc(text)}</span>`:''}</div>${actionsHtml?`<div class="acts">${actionsHtml}</div>`:''}</div>`;
+}
 </script>
 <script src="{{ url_for('static', filename='passages.js') }}"></script>
 <script>window.CAN_PLATE={{ 'true' if user and user.can_view_plates else 'false' }};</script>
