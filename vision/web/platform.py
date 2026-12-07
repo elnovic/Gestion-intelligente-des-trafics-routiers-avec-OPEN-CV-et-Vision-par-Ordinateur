@@ -368,6 +368,18 @@ def register_platform(app, ctx: dict) -> None:
         snap = out_dir(camera_id) / "snapshot.jpg"
         if snap.exists():
             return send_file(snap, max_age=0)
+        # flux en direct sans image encore reçue : on en prend une (ffmpeg), gardée 10 minutes
+        if not is_file_source(c):
+            if not cache.exists() or time.time() - cache.stat().st_mtime > 600 or request.args.get("refresh"):
+                import cv2
+                from ..realdata.player import stream_frame
+                try:
+                    img = stream_frame(c["cfg"].source.uri, c["cfg"].analysis.width)
+                except Exception as exc:
+                    return Response(f"Image du flux indisponible : {exc}", status=404, mimetype="text/plain")
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(cache), img)
+            return send_file(cache, max_age=0)
         abort(404)
 
     @app.route("/cameras/<camera_id>/zones")

@@ -170,3 +170,14 @@ def test_public_mode_cookie(tmp_path, monkeypatch):
         c.post("/login", data={"username": "admin", "password": "faux"})
     assert c.post("/login", data={"username": "admin", "password": "admin-password-1"}).status_code == 429
     app.extensions["trafic"]["jobs"].stop_all()
+
+
+def test_stream_frame_from_source(tmp_path):
+    """L'éditeur de zones obtient une image d'un flux (ici un fichier lu comme un flux, via ffmpeg)."""
+    from vision.realdata.player import stream_frame
+    v = tmp_path / "v.mp4"
+    _video(v)
+    img = stream_frame(str(v), 160)
+    assert img.shape[1] == 160
+    with pytest.raises(RuntimeError):
+        stream_frame(str(tmp_path / "absent.mp4"), 160)
