@@ -16,7 +16,7 @@
   <div class="flash" id="autoMsg" style="display:none"></div>
   <div class="hint" id="hint">Choisir un outil. Les coordonnées sont celles de l'image d'analyse ({{ cam.cfg.analysis.width }} px de large).</div>
   <div class="stage" id="stage">
-    <img id="frame" src="{{ url_for('camera_frame', camera_id=cam.id) }}" onload="setup()" onerror="document.getElementById('hint').textContent='Image indisponible : vidéo introuvable, ou lancer une diffusion pour obtenir une image du flux.'">
+    <img id="frame" src="{{ url_for('camera_frame', camera_id=cam.id) }}" onload="setup()" onerror="document.getElementById('hint').textContent='Image indisponible : la caméra ne répond pas pour le moment, ou la vidéo est introuvable. Recharger la page dans une minute ; si cela persiste, choisir une autre caméra.'">
     <svg id="svg"></svg>
   </div>
  </div>

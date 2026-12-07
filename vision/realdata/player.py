@@ -193,3 +193,24 @@ def first_frame(source: str, width: int = 960, at_s: float = 2.0) -> np.ndarray:
     if img is None:
         raise SystemExit(f"Impossible de lire une image de {source}")
     return resize_for_analysis(img, width)[0]
+
+
+def stream_frame(uri: str, width: int = 960, timeout_s: int = 40) -> np.ndarray:
+    """Une image d'un flux (HLS, RTSP, fichier) prise avec ffmpeg, pour l'éditeur de zones.
+    Lève RuntimeError avec un message lisible si le flux ne répond pas."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    from .collect import ffmpeg_exe
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "f.jpg"
+        cmd = [ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-i", uri,
+               "-frames:v", "1", "-q:v", "2", str(out)]
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=timeout_s, check=False)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"le flux n'a pas répondu en {timeout_s} s") from None
+        img = cv2.imread(str(out)) if out.exists() else None
+    if img is None:
+        raise RuntimeError("aucune image reçue du flux (caméra hors service ou adresse changée)")
+    return resize_for_analysis(img, width)[0]
