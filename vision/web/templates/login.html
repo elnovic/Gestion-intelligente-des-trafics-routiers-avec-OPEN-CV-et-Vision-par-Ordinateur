@@ -1,12 +1,14 @@
 {% extends "base.html" %}{% block title %}Connexion{% endblock %}
 {% block content %}
-<div class="login"><div class="card">
-  <div class="brand" style="margin-bottom:18px"><span class="dot"></span>Trafic&nbsp;Vision</div>
+<div class="login">
+  <div class="sign big"><b>Trafic Vision</b><span>Supervision du trafic routier par vision par ordinateur</span></div>
+  <div class="card">
   <form method="post">
     <label>Identifiant<input name="username" autocomplete="username" autofocus required></label><br>
     <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label><br>
     <button class="primary" style="width:100%">Se connecter</button>
   </form>
   <p class="muted small" style="margin-top:16px">Prototype de recherche. Les plaques sont floutées à l'affichage et chiffrées au stockage.</p>
-</div></div>
+  </div>
+</div>
 {% endblock %}
