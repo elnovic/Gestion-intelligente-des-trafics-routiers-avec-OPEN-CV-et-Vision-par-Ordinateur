@@ -3,29 +3,34 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}Trafic{% endblock %} · Gestion intelligente du trafic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 <script>window.CSRF="{{ csrf }}";</script>
 </head>
-<body>
+<body class="{{ 'app' if user else 'guest' }}">
 {% if user %}
-<header class="top">
-  <div class="brand"><span class="dot"></span>Trafic&nbsp;Vision</div>
+<aside class="side">
+  <a class="sign" href="{{ url_for('dashboard') }}"><b>Trafic Vision</b><span>Supervision du trafic routier</span></a>
   <nav>
     {% set ep = request.endpoint %}
+    <div class="navgrp">Exploitation</div>
     <a href="{{ url_for('dashboard') }}" class="{{ 'on' if ep=='dashboard' }}">Tableau de bord</a>
     <a href="{{ url_for('alerts') }}" class="{{ 'on' if ep in ('alerts','alert') }}">Alertes{% if nb_new %}<span class="badge">{{ nb_new }}</span>{% endif %}</a>
     <a href="{{ url_for('videos') }}" class="{{ 'on' if ep in ('videos','zones','camera_page','results') }}">Vidéos et caméras</a>
-    {% if user.role == 'admin' %}<a href="{{ url_for('cameras511') }}" class="{{ 'on' if ep=='cameras511' }}">Caméras 511</a>{% endif %}
+    {% if user.role == 'admin' %}<a href="{{ url_for('cameras511') }}" class="{{ 'on' if ep=='cameras511' }}">Caméras publiques</a>{% endif %}
+    <div class="navgrp">Analyse</div>
     <a href="{{ url_for('history') }}" class="{{ 'on' if ep=='history' }}">Historique</a>
     <a href="{{ url_for('reports') }}" class="{{ 'on' if ep in ('reports','report') }}">Rapports</a>
     {% if user.role == 'admin' %}
+    <div class="navgrp">Administration</div>
     <a href="{{ url_for('admin_cameras') }}" class="{{ 'on' if ep in ('admin_cameras','calibrate') }}">Calibration</a>
     <a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep=='admin_users' }}">Utilisateurs</a>
-    <a href="{{ url_for('admin_audit') }}" class="{{ 'on' if ep=='admin_audit' }}">Audit</a>
+    <a href="{{ url_for('admin_audit') }}" class="{{ 'on' if ep=='admin_audit' }}">Journal d'audit</a>
     {% endif %}
   </nav>
-  <span class="who"><a href="{{ url_for('account') }}">{{ user.username }}</a> · {{ 'administrateur' if user.role=='admin' else 'opérateur' }} · <a href="{{ url_for('logout') }}">déconnexion</a></span>
-</header>
+  <div class="who"><a href="{{ url_for('account') }}">{{ user.username }}</a><span>{{ 'Administrateur' if user.role=='admin' else 'Opérateur' }}</span><a class="out" href="{{ url_for('logout') }}">Se déconnecter</a></div>
+</aside>
 {% endif %}
 <main>
 {% with msgs = get_flashed_messages() %}{% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}{% endwith %}
