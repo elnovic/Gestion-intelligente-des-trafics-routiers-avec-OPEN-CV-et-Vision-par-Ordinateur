@@ -57,3 +57,11 @@ les deux « voie 18 heure ».
   publiques (basse résolution), le système l'indique (« trop petite », « illisible »).
 - La vitesse dépend de la calibration ; son erreur n'est pas mesurée faute de vitesse de référence.
 - Le comptage est mesuré sur peu de vidéos (38–39 sur 40 sur un clip de 31 s).
+
+## Preuve de lecture de plaques (page « Lecture de plaques »)
+
+Deux photos réelles fournies par l'équipe (véhicule à 3 à 5 mètres, plaque lisible, photo nette) :
+1. Menu **Lecture de plaques** → déposer la photo, saisir la vraie plaque telle qu'elle est écrite, indiquer l'origine.
+2. Le système lit seul puis compare à la plaque saisie. Le résultat s'affiche tel quel : identique, différente, illisible ou aucune plaque détectée.
+3. À dire au jury : deux photos démontrent que la chaîne fonctionne sur des plaques lisibles ; ce n'est pas une mesure de précision. Sur les vidéos de stock, la colonne Plaque affichera surtout « trop petite ».
+4. Utiliser des véhicules dont le propriétaire est d'accord (le sien, celui d'un proche). Ne pas publier ces photos.

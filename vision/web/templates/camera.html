@@ -4,8 +4,8 @@
 <div class="two">
  <div>
   <div class="card">
-   <img id="live" class="live" alt="">
-   <div id="nolive" class="muted" style="padding:40px;text-align:center">Aucune image en direct. {% if user.role=='admin' %}Lancer « Diffuser en direct »{% if file_source %} ou « Analyse complète »{% endif %}.{% endif %}</div>
+   <img id="live" class="live" alt="Image en direct de la caméra" style="display:none">
+   <div id="nolive" class="empty-frame"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/></svg><b>Aucune image en direct</b><span>{% if user.role=='admin' %}Cliquez sur « Diffuser en direct » ci-dessous{% if file_source %} ou lancez une « Analyse complète »{% endif %} : l'image arrive en quelques secondes.{% else %}Cette caméra n'est pas diffusée pour le moment.{% endif %}</span></div>
    <div class="small muted" id="hinfo" style="margin-top:6px"></div>
    {% if user.role=='admin' %}
    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" id="ctl"></div>
@@ -15,7 +15,7 @@
  </div>
  <div>
   <h2>Mesures (fenêtre glissante)</h2>
-  <div class="card" id="meas"><span class="muted">—</span></div>
+  <div class="card" id="meas"><span class="muted">Chargement…</span></div>
   <h2 style="margin-top:16px">Derniers passages <a class="small" style="font-weight:400" href="/export/passages.csv?camera={{ cam.id }}">export CSV</a></h2>
   <div class="card" id="pass"><span class="muted">—</span></div>
   <h2 style="margin-top:16px">Derniers événements</h2>
@@ -36,7 +36,7 @@ function frame(){
   if(busy) return; busy=true;
   const im=new Image();
   im.onload=()=>{ live.src=im.src; live.style.display='block'; nolive.style.display='none'; lastOk=Date.now(); busy=false; };
-  im.onerror=()=>{ busy=false; if(Date.now()-lastOk>5000){ live.style.display='none'; nolive.style.display='block'; } };
+  im.onerror=()=>{ busy=false; if(Date.now()-lastOk>5000){ live.style.display='none'; nolive.style.display='flex'; } };
   im.src=`/live/${CID}.jpg?t=${Date.now()}`;
 }
 setInterval(frame,200);

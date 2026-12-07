@@ -482,6 +482,8 @@ def create_app(instance_dir: str = "instance", start_ingester: bool = True, publ
     from .platform import register_platform
     register_platform(app, {"cameras": cameras, "login_required": login_required, "store": store,
                             "settings": settings, "ingester": ingester, "instance": instance})
+    from .plate_proof import register_plate_proof
+    register_plate_proof(app, {"login_required": login_required, "store": store, "instance": instance})
 
     @app.errorhandler(403)
     def _403(e):

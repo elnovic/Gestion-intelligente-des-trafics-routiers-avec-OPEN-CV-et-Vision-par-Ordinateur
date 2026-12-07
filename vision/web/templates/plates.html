@@ -1,0 +1,105 @@
+{% extends "base.html" %}{% block title %}Lecture de plaques{% endblock %}
+{% block content %}
+<h1>Lecture de plaques</h1>
+<div class="flash">Cette page montre la lecture sur <b>deux photos fournies par l'équipe</b>. La vraie plaque est saisie à la main, le système lit seul, puis on compare. C'est une démonstration sur deux images : elle ne mesure pas la précision de lecture.</div>
+
+{% if not vault_ok %}<div class="invalid">La clé de chiffrement des plaques n'est pas définie sur ce serveur : la lecture est désactivée. Lancer le site avec <span class="mono">.\lancer.ps1</span> pour qu'elle soit créée.</div>{% endif %}
+
+<div class="proofs">
+{% for s in slots %}
+<div class="card proof">
+  <h3>Photo {{ s.slot }}</h3>
+  {% if s.empty %}
+    <div class="empty" style="margin-top:12px">
+      <svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6.5" width="20" height="11" rx="2"/><path d="M6 10.5h3M11 10.5h2M15 10.5h3M6 14h12"/></svg>
+      <b>Aucune photo pour l'instant</b>
+      <span>{% if can_edit %}Déposez une photo d'un véhicule dont la plaque est lisible, prise de face ou de trois quarts, à 3 à 5 mètres.{% else %}Un administrateur doit déposer la photo.{% endif %}</span>
+    </div>
+  {% else %}
+    <div class="shot" style="margin-top:12px"><img src="{{ url_for('plates_photo', slot=s.slot) }}?v={{ s.v }}" alt="Photo {{ s.slot }} avec la plaque détectée"
+      data-empty="La photo n'a pas pu être chargée : déposez-la à nouveau."></div>
+    <div class="verdict">
+      {% if not s.ran %}<span class="tag neutral">Pas encore lue</span>
+      {% elif s.status == 'read' %}
+        {% if s.match is true %}<span class="tag good">Lue : identique à la plaque saisie</span>
+        {% elif s.match is false %}<span class="tag bad">Lue : différente de la plaque saisie</span>
+        {% else %}<span class="tag neutral">Lue (aucune plaque saisie à comparer)</span>{% endif %}
+      {% else %}<span class="tag bad">{{ status_fr.get(s.status, s.status) }}</span>{% endif %}
+      {% if can_text and s.status == 'read' %}<button class="mini" id="rev-{{ s.slot }}" onclick="reveal('{{ s.slot }}')">Afficher le texte lu</button>
+      {% elif s.status == 'read' %}<span class="small muted">texte masqué : compte sans droit « plaques »</span>{% endif %}
+      <span id="txt-{{ s.slot }}"></span>
+    </div>
+    <dl class="small" style="margin-top:8px">
+      <dt>Plaque encadrée</dt><dd>{{ s.n_boxes }} détectée{{ 's' if s.n_boxes > 1 }}</dd>
+      {% if s.confidence is not none %}<dt>Confiance de lecture</dt><dd>{{ (s.confidence * 100)|round|int }} %</dd>{% endif %}
+      {% if s.seconds is not none %}<dt>Durée de lecture</dt><dd>{{ s.seconds }} s</dd>{% endif %}
+      {% if s.ocr_model %}<dt>Modèle de lecture</dt><dd>{{ s.ocr_model }}</dd>{% endif %}
+      <dt>Image</dt><dd>{{ s.width }} × {{ s.height }} px</dd>
+      {% if s.note %}<dt>Origine</dt><dd style="font-family:var(--sans)">{{ s.note }}</dd>{% endif %}
+    </dl>
+    {% if s.reason %}<div class="invalid" style="margin-top:10px">{{ s.reason }}</div>{% endif %}
+    {% if not s.has_expected and can_edit %}<p class="small muted">Aucune plaque saisie : la comparaison n'est pas possible. Redéposez la photo en indiquant la vraie plaque.</p>{% endif %}
+    {% if can_edit %}<div class="acts" style="margin-top:10px">
+      <button onclick="rerun('{{ s.slot }}')">Relancer la lecture</button>
+      <button onclick="removeSlot('{{ s.slot }}')">Retirer la photo</button>
+    </div>{% endif %}
+  {% endif %}
+  {% if can_edit %}
+  <details {{ 'open' if s.empty }} style="margin-top:14px"><summary style="cursor:pointer;font-weight:500;color:var(--navy);margin-bottom:10px">{{ 'Déposer la photo' if s.empty else 'Remplacer la photo' }}</summary>
+  <form class="proof-form" data-slot="{{ s.slot }}" style="display:flex;flex-direction:column;gap:10px">
+    <label>Photo du véhicule<input type="file" name="photo" accept="image/*" required></label>
+    <label>Vraie plaque, telle qu'elle est écrite (pour comparer)<input name="expected" maxlength="16" placeholder="Exemple : AB-123-CD" autocomplete="off"></label>
+    <label>Origine de la photo<input name="note" maxlength="200" placeholder="Exemple : photo prise par Armelle, parking du campus"></label>
+    <div><button class="primary" type="submit">Envoyer et lire la plaque</button> <span class="small muted" id="msg-{{ s.slot }}"></span></div>
+  </form></details>
+  {% endif %}
+</div>
+{% endfor %}
+</div>
+
+<h2 style="margin-top:28px">Lecture sur les vidéos</h2>
+<div class="card">
+  {% if stats.total %}
+  <p style="margin-top:0">Sur les <b class="mono">{{ stats.total }}</b> passages enregistrés par le système, toutes vidéos confondues :</p>
+  <table><thead><tr><th>Résultat de la lecture</th><th class="num">Passages</th></tr></thead><tbody>
+  {% for k, label in [('read','Plaque lue'),('unreadable','Détectée mais illisible'),('too_small','Véhicule trop petit dans l\'image'),('no_plate','Aucune plaque visible'),('disabled','Lecture désactivée'),('error','Erreur'),('pending','En cours')] %}
+    {% if stats.counts.get(k) %}<tr><td>{{ label }}</td><td class="num">{{ stats.counts[k] }}</td></tr>{% endif %}
+  {% endfor %}</tbody></table>
+  <p class="small muted">Ce décompte dépend des vidéos utilisées : sur des plans larges ou floutés, la plaque est trop petite pour être lue, et c'est le comportement attendu. Ce n'est pas une mesure de précision.</p>
+  {% else %}
+  <div class="empty slim"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6.5" width="20" height="11" rx="2"/><path d="M6 10.5h3M11 10.5h2M15 10.5h3M6 14h12"/></svg><div><b>Aucun passage enregistré</b><br><span>Lancez une diffusion : chaque véhicule qui franchit une ligne apparaît avec le résultat de la lecture de sa plaque.</span></div></div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function reveal(slot){
+  const r=await post('/api/plates/proof/'+slot+'/text');
+  const el=document.getElementById('txt-'+slot);
+  if(!r.ok){ el.innerHTML=`<span class="sev-high small">${esc(r.error||'refusé')}</span>`; return; }
+  document.getElementById('rev-'+slot).style.display='none';
+  el.innerHTML=`<span class="plate">${esc(r.read||'—')}</span>`+(r.expected?` <span class="small muted">saisie : <span class="mono">${esc(r.expected)}</span></span>`:'');
+}
+async function rerun(slot){
+  const m=document.getElementById('msg-'+slot); if(m) m.textContent='Lecture en cours…';
+  const r=await post('/api/plates/proof/'+slot+'/rerun'); if(!r.ok){ alert(r.error||'échec'); }
+  location.reload();
+}
+async function removeSlot(slot){
+  if(!confirm('Retirer la photo '+slot+' ?')) return;
+  await post('/api/plates/proof/'+slot+'/delete'); location.reload();
+}
+document.querySelectorAll('.proof-form').forEach(f=>f.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const slot=f.dataset.slot, m=document.getElementById('msg-'+slot), b=f.querySelector('button');
+  b.disabled=true; m.textContent='Envoi et lecture en cours… le premier chargement du modèle peut durer une minute.';
+  try{
+    const r=await fetch('/api/plates/proof/'+slot,{method:'POST',headers:{'X-CSRF':window.CSRF},body:new FormData(f)});
+    let j={}; try{ j=await r.json(); }catch(_){ j={ok:false,error:'Erreur '+r.status}; }
+    if(!j.ok){ m.textContent=j.error||'échec'; b.disabled=false; return; }
+    if(j.warning) alert(j.warning);
+    location.reload();
+  }catch(err){ m.textContent='Échec de l’envoi.'; b.disabled=false; }
+}));
+</script>
+{% endblock %}
