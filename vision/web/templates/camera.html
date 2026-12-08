@@ -8,6 +8,7 @@
    <div id="nolive" class="empty-frame"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/></svg><b>Aucune image en direct</b><span>{% if user.role=='admin' %}Cliquez sur « Diffuser en direct » ci-dessous{% if file_source %} ou lancez une « Analyse complète »{% endif %} : l'image arrive en quelques secondes.{% else %}Cette caméra n'est pas diffusée pour le moment.{% endif %}</span></div>
    <div class="small muted" id="hinfo" style="margin-top:6px"></div>
    <div class="hint" id="hslow" style="margin-top:6px;display:none"></div>
+   {% if not calibrated %}<div class="hint" style="margin-top:6px">La vitesse reste vide tant que la caméra n'est pas calibrée. {% if user.role=='admin' %}<a href="{{ url_for('calibrate', camera_id=cam.id) }}"><b>Calibrer maintenant</b></a> : 4 clics sur des repères connus (méthode rapide avec le modèle « Autoroute États-Unis »).{% else %}Un administrateur peut la calibrer.{% endif %}</div>{% endif %}
    {% if user.role=='admin' %}
    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" id="ctl"></div>
    {% endif %}

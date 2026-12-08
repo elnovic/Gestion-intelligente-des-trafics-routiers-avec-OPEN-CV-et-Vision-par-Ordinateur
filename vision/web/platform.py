@@ -502,7 +502,7 @@ def register_platform(app, ctx: dict) -> None:
     @login_required()
     def camera_page(camera_id):
         c = cam_or_404(camera_id)
-        return render_template("camera.html", cam=c, file_source=is_file_source(c))
+        return render_template("camera.html", cam=c, file_source=is_file_source(c), calibrated=_calibrated(c["cfg"]))
 
     @app.route("/api/camera/<camera_id>/events")
     @login_required()

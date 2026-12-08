@@ -198,8 +198,10 @@ class CameraWorker:
             self.scene.set_reference(frame.image)
             log.info("[%s] vidéo relue depuis le début (boucle %d)", self.cfg.camera_id, loops)
         if q.usable:
-            if not self.camera_moved and self.cfg.rules.camera_moved.enabled and \
-                    self.scene.check(frame.image, t):
+            cmr = self.cfg.rules.camera_moved
+            is_stream = self.cfg.source.uri.startswith(("http", "rtsp")) or self.cfg.source.uri.isdigit()
+            if not self.camera_moved and cmr.enabled and (is_stream or cmr.on_files) and \
+                    self.scene.check(frame.image, t, busy=self._big_vehicle(frame.image)):
                 self.camera_moved = True
                 self.rules.suspend("caméra déplacée")
                 events.append(self.rules.incident(EventType.CAMERA_MOVED, t, "medium",
@@ -368,6 +370,15 @@ class CameraWorker:
         finally:
             self.close()
         return self.events
+
+    def _big_vehicle(self, image) -> bool:
+        """Un véhicule couvre plus de 15 % de l'image (poids lourd tout proche) : le décor est caché."""
+        h, w = image.shape[:2]
+        for d in getattr(self, "_last_dets", None) or []:
+            x1, y1, x2, y2 = d.box
+            if (x2 - x1) * (y2 - y1) > 0.15 * w * h:
+                return True
+        return False
 
     def _write_summary(self) -> None:
         """Bilan de l'analyse complète, à côté de la vidéo annotée (lu par la page Résultats)."""

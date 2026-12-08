@@ -64,3 +64,35 @@ def test_fast_mode_frames_identical_with_grab(tmp_path):
         times.append(round(f.t, 3))
     assert times[:3] == [0.15, 0.35, 0.55] and len(times) == 10
     assert all(abs(m - ((i + 1) * 4 - 1) * 6) <= 3 for i, m in enumerate(means))
+
+
+def test_big_foreign_object_does_not_trigger_camera_moved():
+    """Un poids lourd qui remplit l'image ne doit pas passer pour un déplacement de la caméra."""
+    ref = _texture()
+    sm = SceneMonitor(CameraMovedRule(check_every_s=0.0))
+    sm.set_reference(ref)
+    truck = ref.copy()
+    truck[40:330, 80:520] = _texture(seed=7)[40:330, 80:520]          # 60 % de l'image remplacée
+    for k in range(6):
+        assert not sm.check(truck, 1.0 + k)
+    assert not sm.moved
+
+
+def test_busy_frame_is_skipped_and_inconsistent_shifts_are_not_confirmed():
+    ref = _texture()
+    sm = SceneMonitor(CameraMovedRule(check_every_s=0.0))
+    sm.set_reference(ref)
+    shifted = cv2.warpAffine(ref, np.float32([[1, 0, 30], [0, 1, 10]]), (640, 360))
+    for k in range(5):
+        assert not sm.check(shifted, 1.0 + k, busy=True)           # véhicule géant : on n'y regarde pas
+    assert sm.strikes == 0
+    sm.strikes, sm.shifts = 0, [20.0]                             # 1re mesure : 20 px
+    sm.last_check = -1e9
+    far = cv2.warpAffine(ref, np.float32([[1, 0, 70], [0, 1, 0]]), (640, 360))   # 2e : ~70 px, incohérente
+    assert not sm.check(far, 10.0)
+    assert not sm.moved
+
+
+def test_camera_moved_not_applied_to_local_files_by_default():
+    from vision.config import CameraMovedRule
+    assert CameraMovedRule().on_files is False
