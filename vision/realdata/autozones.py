@@ -202,6 +202,40 @@ def propose(tracks: Dict[int, np.ndarray], width: int, height: int) -> dict:
                       "voies": lane_stats, "sens_ecartes": dropped}}
 
 
+def default_proposal(width: int, height: int) -> dict:
+    """Dernier recours : une ligne horizontale au milieu bas de l'image. Ce n'est PAS une observation :
+    la personne doit la déplacer sur la route."""
+    y = int(round(0.6 * height))
+    return {"lanes": [], "lines": [{"id": "C1", "points": [[int(0.1 * width), y], [int(0.9 * width), y]],
+                                    "positive_label": "vers le bas", "negative_label": "vers le haut"}],
+            "no_stopping_zones": [], "traffic_lights": [],
+            "stats": {"pistes_en_mouvement": 0, "pistes_par_sens": {}, "voies": [], "sens_ecartes": []}}
+
+
+def propose_with_fallbacks(tracks, uri: str, width: int, height: int, analysis_width: int,
+                           seconds: float = 30.0) -> dict:
+    """1) pistes de YOLO ; 2) sinon pistes par mouvement ; 3) sinon ligne par défaut. Le champ
+    ``stats.methode`` dit laquelle a servi, et ``stats.raisons`` pourquoi les précédentes ont échoué."""
+    reasons = []
+    try:
+        prop = propose(tracks, width, height)
+        prop["stats"].update(methode="yolo", raisons=reasons)
+        return prop
+    except ValueError as exc:
+        reasons.append(f"YOLO : {exc}")
+    try:
+        from .motion_tracks import motion_tracks
+        mt = motion_tracks(uri, analysis_width, seconds)
+        prop = propose(mt, width, height)
+        prop["stats"].update(methode="mouvement", raisons=reasons)
+        return prop
+    except ValueError as exc:
+        reasons.append(f"Mouvement : {exc}")
+    prop = default_proposal(width, height)
+    prop["stats"].update(methode="defaut", raisons=reasons)
+    return prop
+
+
 def _lane_polygons(clusters, mv, A, B, u, v, n_slices: int = 6):
     """Pour chaque groupe de pistes : bords gauche/droit et centres, tranche par tranche le long de
     la route. Entre deux voies voisines, la limite est le milieu de leurs centres."""
@@ -268,11 +302,12 @@ def run_autozones(config_path: str, seconds: float = 30.0, out: Optional[str] = 
     if shape is None:
         raise SystemExit("aucune image lue : vérifier la source de la fiche")
     h, wdt = shape[:2]
-    prop = propose(tracks, wdt, h)
+    prop = propose_with_fallbacks(tracks, cfg.source.uri, wdt, h, cfg.analysis.width, seconds)
     prop["stats"]["secondes_analysees"] = seconds
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(prop, ensure_ascii=False, indent=1), encoding="utf-8")
     st = prop["stats"]
+    print(f"Méthode : {st['methode']}" + ("".join(f"\n  - {r}" for r in st["raisons"]) if st["raisons"] else ""), flush=True)
     print(f"Proposition écrite : {out}\n  {st['pistes_en_mouvement']} véhicules en mouvement ; "
           f"sens : {st['pistes_par_sens']} ; {len(prop['lanes'])} voie(s) ; lignes : "
           + " ; ".join(f"{l['id']} {l['points']} (+ = {l['positive_label']})" for l in prop["lines"]), flush=True)

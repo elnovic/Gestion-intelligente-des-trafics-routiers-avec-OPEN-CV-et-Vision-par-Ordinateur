@@ -78,7 +78,9 @@ async function autoLoad(){
   const p=await r.json(); const st=p.stats||{};
   for(const k of ['lanes','lines','no_stopping_zones','traffic_lights']) G[k]=p[k]||[];
   sel=null; draw(); list();
-  autoMsg(`<b>Proposition automatique chargée (non enregistrée).</b> ${st.pistes_en_mouvement} véhicules observés en ${st.secondes_analysees} s ; sens : ${esc(Object.entries(st.pistes_par_sens||{}).map(([k,v])=>k+' '+v).join(', '))} ; ${p.lines.length} ligne(s) (une par sens), ${p.lanes.length} voie(s).${(st.sens_ecartes||[]).length?' Écarté : '+esc(st.sens_ecartes.join(', '))+'.':''}
+  const METH={yolo:'',mouvement:'<div class="invalid">Méthode de secours : YOLO n\u2019a pas suivi assez de véhicules, la proposition vient de la détection du <b>mouvement</b> (vue du dessus, nuit…). Elle repère ce qui bouge, pas forcément des véhicules : vérifier avec soin.</div>',
+    defaut:'<div class="invalid"><b>Ligne placée par défaut</b> au milieu de l\u2019image : rien n\u2019a pu être observé (vidéo trop immobile, trop courte ou caméra qui bouge). Ce n\u2019est pas une observation : déplacer ou retracer la ligne sur la route.</div>'};
+  autoMsg((METH[st.methode]||'')+`<b>Proposition automatique chargée (non enregistrée).</b> ${st.pistes_en_mouvement} véhicules observés en ${st.secondes_analysees} s ; sens : ${esc(Object.entries(st.pistes_par_sens||{}).map(([k,v])=>k+' '+v).join(', '))} ; ${p.lines.length} ligne(s) (une par sens), ${p.lanes.length} voie(s).${(st.sens_ecartes||[]).length?' Écarté : '+esc(st.sens_ecartes.join(', '))+'.':''}
     Vérifier : chaque ligne traverse toute sa chaussée, les noms des sens sont justes (⇅ pour les échanger), les voies suivent la route (✕ pour supprimer une voie fausse, une ligne seule suffit pour compter). Puis <b>Enregistrer</b>.`);
 }
 let _first=true;
