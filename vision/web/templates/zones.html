@@ -67,7 +67,8 @@ async function autoWait(jid){
     if(!j){ break; }
     if(j.status==='en cours'){ autoMsg(`Proposition automatique en cours : le système observe les véhicules pendant 30 s de vidéo… <pre class="log">${esc(j.log.split('\n').slice(-2).join('\n'))}</pre>`); await new Promise(r=>setTimeout(r,2000)); continue; }
     document.getElementById('autoBtn').disabled=false;
-    if(j.status==='terminé'){ await autoLoad(); } else { autoMsg(`<span class="sev-high">Proposition impossible.</span> <pre class="log">${esc(j.log)}</pre>`); }
+    if(j.status==='terminé'){ await autoLoad(); } else { const why=(j.log.match(/Proposition impossible : ([^\n]+)/)||[])[1]||'le système n\u2019a pas pu observer assez de véhicules.';
+      autoMsg(`<b>Aucune proposition automatique.</b> ${esc(why)}<br>Causes fréquentes : vidéo prise du dessus (le modèle reconnaît mal les véhicules vus d\u2019en haut), scène de nuit, très peu de circulation, ou flux qui arrive trop lentement. <b>Solution :</b> tracer la ligne à la main (bouton « + Ligne de comptage », 2 clics en travers de la route) ou choisir une vidéo prise de côté. <details><summary class="small muted">Détails techniques</summary><pre class="log">${esc(j.log)}</pre></details>`); }
     return;
   }
   document.getElementById('autoBtn').disabled=false;
