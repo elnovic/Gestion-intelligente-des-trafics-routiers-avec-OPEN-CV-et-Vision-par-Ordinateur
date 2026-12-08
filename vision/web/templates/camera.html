@@ -7,6 +7,7 @@
    <img id="live" class="live" alt="Image en direct de la caméra" style="display:none">
    <div id="nolive" class="empty-frame"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/></svg><b>Aucune image en direct</b><span>{% if user.role=='admin' %}Cliquez sur « Diffuser en direct » ci-dessous{% if file_source %} ou lancez une « Analyse complète »{% endif %} : l'image arrive en quelques secondes.{% else %}Cette caméra n'est pas diffusée pour le moment.{% endif %}</span></div>
    <div class="small muted" id="hinfo" style="margin-top:6px"></div>
+   <div class="hint" id="hslow" style="margin-top:6px;display:none"></div>
    {% if user.role=='admin' %}
    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" id="ctl"></div>
    {% endif %}
@@ -48,6 +49,8 @@ async function state(){
   const s=await rs.json(), js=await rj.json();
   const c=s.cameras.find(x=>x.id===CID)||{}; const h=c.health||{}, m=c.measures||{};
   const el=document.getElementById('state'); el.textContent=STL[h.state]||h.state||''; el.className='state s-'+(h.state||'');
+  const slow=h.fps&&h.fps<2&&h.latency_ms&&h.latency_ms<400;
+  const hs=document.getElementById('hslow'); hs.style.display=slow?'block':'none'; hs.textContent=slow?'Le flux arrive lentement ('+h.fps+' img/s) alors que la détection ne prend que '+Math.round(h.latency_ms)+' ms : la lenteur vient de la connexion à la caméra, pas du modèle.':'';
   document.getElementById('hinfo').textContent=[h.fps?h.fps+' img/s':'',h.backend||'',h.latency_ms?'latence '+Math.round(h.latency_ms)+' ms':'',h.calibration_version?'calibration v'+h.calibration_version:'sans calibration (pas de vitesse)'].filter(Boolean).join(' · ');
   let t='';
   if(m.valid===false) t+=`<div class="invalid">Mesures non valides : ${esc((m.reasons||[]).join(', '))}</div>`;

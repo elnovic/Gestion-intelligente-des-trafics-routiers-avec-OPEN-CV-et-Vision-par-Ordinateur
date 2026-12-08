@@ -224,7 +224,9 @@ class PlatesCfg(_Strict):
     min_vehicle_width_px: int = 120
     detector_model: str = "yolo-v9-t-384-license-plate-end2end"
     ocr_model: str = "global-plates-mobile-vit-v2-model"
-    min_confidence: float = 0.5
+    # Prudence : une lecture à 72 % s'est révélée fausse sur une plaque japonaise (essai du 08/12). Seuil
+    # non calibré (2 images seulement) ; mieux vaut « illisible » qu'une plaque inventée.
+    min_confidence: float = 0.8
 
 
 class PublishCfg(_Strict):

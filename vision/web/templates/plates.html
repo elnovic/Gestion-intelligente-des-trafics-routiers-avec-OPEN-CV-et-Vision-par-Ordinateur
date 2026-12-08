@@ -37,8 +37,10 @@
       <dt>Image</dt><dd>{{ s.width }} × {{ s.height }} px</dd>
       {% if s.note %}<dt>Origine</dt><dd style="font-family:var(--sans)">{{ s.note }}</dd>{% endif %}
     </dl>
-    {% if s.reason %}<div class="invalid" style="margin-top:10px">{{ s.reason }}</div>{% endif %}
-    {% if not s.has_expected and can_edit %}<p class="small muted">Aucune plaque saisie : la comparaison n'est pas possible. Redéposez la photo en indiquant la vraie plaque.</p>{% endif %}
+    {% if s.ran and s.status != 'read' %}<div class="invalid" style="margin-top:10px">{{ hints.get(s.status, '') }}{% if s.reason %} {{ s.reason }}{% endif %}</div>{% endif %}
+    {% if not s.has_expected and can_edit %}<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+      <label>Vraie plaque, telle qu'elle est écrite<input id="exp-{{ s.slot }}" maxlength="16" placeholder="Exemple : AB-123-CD" autocomplete="off"></label>
+      <button onclick="setExpected('{{ s.slot }}')">Comparer</button></div>{% endif %}
     {% if can_edit %}<div class="acts" style="margin-top:10px">
       <button onclick="rerun('{{ s.slot }}')">Relancer la lecture</button>
       <button onclick="removeSlot('{{ s.slot }}')">Retirer la photo</button>
@@ -83,6 +85,11 @@ async function reveal(slot){
 async function rerun(slot){
   const m=document.getElementById('msg-'+slot); if(m) m.textContent='Lecture en cours…';
   const r=await post('/api/plates/proof/'+slot+'/rerun'); if(!r.ok){ alert(r.error||'échec'); }
+  location.reload();
+}
+async function setExpected(slot){
+  const v=document.getElementById('exp-'+slot).value;
+  const r=await post('/api/plates/proof/'+slot+'/expected',{expected:v}); if(!r.ok){ alert(r.error||'échec'); return; }
   location.reload();
 }
 async function removeSlot(slot){

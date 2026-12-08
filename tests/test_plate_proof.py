@@ -140,3 +140,32 @@ def test_rejects_non_image_and_unavailable_reader(web):
     upload(c, csrf)
     html = c.get("/plaques").get_data(as_text=True)
     assert "Lecture indisponible" in html and "FastALPR indisponible" in html
+
+
+def test_uncertain_reading_gives_advice_and_expected_can_be_added_later(web):
+    app, proof, vault = web
+    c = app.test_client()
+    csrf = login(c, "admin", "admin-password-1")
+
+    class Unsure:
+        available = True
+        def read_crop(self, crop, assoc_id):
+            return {"status": "unreadable", "confidence": 0.72}, [(20, 30, 120, 60)]
+    proof._factory = lambda: Unsure()
+    upload(c, csrf, expected="")
+    html = c.get("/plaques").get_data(as_text=True)
+    assert "Lecture trop incertaine" in html and "kanji" in html and "72 %" in html
+    # lecture réussie, puis saisie de la plaque attendue après coup
+    proof._reader = None
+    proof._factory = lambda: FakeReader(vault, "PL123AK")
+    upload(c, csrf, expected="")
+    assert "aucune plaque saisie" in c.get("/plaques").get_data(as_text=True).lower()
+    r = c.post("/api/plates/proof/1/expected", headers={"X-CSRF": csrf}, json={"expected": "PL-123-AK"}).get_json()
+    assert r["ok"] and r["match"] is True
+    r = c.post("/api/plates/proof/1/expected", headers={"X-CSRF": csrf}, json={"expected": "XX-000-XX"}).get_json()
+    assert r["match"] is False
+
+
+def test_default_plate_threshold_is_cautious():
+    from vision.config import PlatesCfg
+    assert PlatesCfg().min_confidence >= 0.8

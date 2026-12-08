@@ -29,11 +29,20 @@ MAX_BYTES = 15 * 1024 * 1024
 MAX_SIDE = 2400
 STATUS_FR = {
     "read": "Plaque lue",
-    "unreadable": "Plaque détectée mais illisible",
+    "unreadable": "Lecture trop incertaine : aucun texte retenu",
     "no_plate": "Aucune plaque détectée",
     "too_small": "Image trop petite",
     "disabled": "Lecture indisponible",
     "error": "Erreur de lecture",
+}
+
+HINTS = {
+    "unreadable": "Le système a trouvé une plaque mais refuse de donner un texte dont il n'est pas sûr. Causes fréquentes : "
+                  "photo floue ou de biais, plaque trop petite (viser au moins 150 px de large), reflet, ou format de plaque "
+                  "non pris en charge (le modèle lit les caractères latins ; pas les kanji, par exemple). Refaire la photo de face, nette.",
+    "no_plate": "Aucune plaque trouvée. Cadrer le véhicule avec la plaque entière, bien éclairée, de face ou de trois quarts.",
+    "too_small": "L'image est trop petite pour lire une plaque. Rapprocher l'appareil ou utiliser une photo plus grande.",
+    "error": "La lecture a échoué. Relancer ; si cela persiste, déposer une autre photo.",
 }
 
 
@@ -161,7 +170,7 @@ def register_plate_proof(app, ctx: dict) -> PlateProof:
     def plates_proof():
         data = proof.load()
         return render_template("plates.html", slots=[_slot_view(s, data) for s in SLOTS],
-                               status_fr=STATUS_FR, stats=_passage_stats(),
+                               status_fr=STATUS_FR, hints=HINTS, stats=_passage_stats(),
                                can_text=bool(g.user["can_view_plates"]) and vault is not None,
                                vault_ok=vault is not None, can_edit=g.user["role"] == "admin")
 
@@ -219,6 +228,27 @@ def register_plate_proof(app, ctx: dict) -> PlateProof:
         except Exception as exc:
             return jsonify({"ok": False, "error": str(exc)}), 500
         return jsonify({"ok": True, "status": entry["result"].get("status")})
+
+    @app.route("/api/plates/proof/<slot>/expected", methods=["POST"])
+    @login_required("admin")
+    def plates_proof_expected(slot):
+        """Saisir la vraie plaque après coup, puis comparer sans relire la photo."""
+        if slot not in SLOTS or not proof.path(slot).exists():
+            abort(404)
+        text = (request.get_json(silent=True) or {}).get("expected", "").strip()
+        if not text or vault is None:
+            return jsonify({"ok": False, "error": "Saisir la plaque telle qu'elle est écrite."}), 400
+        with proof._lock:
+            data = proof.load()
+            e = data.get(slot) or {}
+            e["expected_ct"] = vault.encrypt(text, f"proof-{slot}-expected")
+            e["expected_fp"] = vault.fingerprint(text)
+            r = e.get("result") or {}
+            e["match"] = (r.get("fingerprint") == e["expected_fp"]) if r.get("status") == "read" and r.get("fingerprint") else None
+            data[slot] = e
+            proof._save(data)
+        store.audit(g.user["username"], "plate_proof_expected", None, f"photo {slot}")
+        return jsonify({"ok": True, "match": e["match"]})
 
     @app.route("/api/plates/proof/<slot>/delete", methods=["POST"])
     @login_required("admin")
