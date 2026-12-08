@@ -78,3 +78,14 @@ def test_shaky_camera_is_reported(tmp_path):
     _scene(v, shaky=True, seconds=15)
     with pytest.raises(ValueError, match="caméra bouge"):
         motion_tracks(str(v), 640, seconds=10)
+
+
+def test_record_probe_clip_from_a_source_then_failure_is_explicit(tmp_path):
+    """Un flux est d'abord enregistré en clip (ici une vidéo locale jouée comme un flux), puis analysé à pleine vitesse."""
+    from vision.realdata.autozones import record_probe_clip
+    v = tmp_path / "s.mp4"
+    _scene(v, seconds=14)
+    path, got, spent = record_probe_clip(str(v), 12, str(tmp_path))
+    assert path.exists() and got >= 8 and spent < 30
+    with pytest.raises(SystemExit, match="ne répond pas"):
+        record_probe_clip(str(tmp_path / "absent.mp4"), 12, str(tmp_path))

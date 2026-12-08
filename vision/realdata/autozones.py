@@ -275,6 +275,40 @@ def _lane_polygons(clusters, mv, A, B, u, v, n_slices: int = 6):
     return out
 
 
+def record_probe_clip(uri: str, seconds: float, out_dir: str) -> tuple:
+    """Enregistre ``seconds`` secondes d'un flux dans un fichier (ffmpeg, sans ré-encodage) pour l'analyser
+    ensuite à pleine vitesse. Renvoie (chemin, durée_obtenue_s, secondes_écoulées). Lève SystemExit avec un
+    message clair si le flux ne répond pas ou arrive trop lentement."""
+    import subprocess
+    import time
+    from .collect import ffmpeg_exe, probe
+    out = Path(out_dir) / "clip.ts"
+    out.unlink(missing_ok=True)            # jamais le clip d'un essai précédent
+    out.with_suffix(".mp4").unlink(missing_ok=True)
+    cmd = [ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-rw_timeout", "15000000", "-i", uri,
+           "-t", str(int(seconds)), "-c", "copy", "-map", "0:v:0", "-y", str(out)]
+    t0 = time.monotonic()
+    err = ""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=seconds * 2 + 40)
+        err = r.stderr
+    except subprocess.TimeoutExpired:
+        err = "délai dépassé"
+    spent = time.monotonic() - t0
+    if not out.exists() or out.stat().st_size < 50_000:
+        raise SystemExit("le flux ne répond pas (" + ((err.strip().splitlines() or ["aucune donnée reçue"])[-1][:140])
+                         + "). Caméra hors service ou connexion trop lente : choisir une autre caméra.")
+    mp4 = out.with_suffix(".mp4")
+    r = subprocess.run([ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-i", str(out), "-c", "copy",
+                        str(mp4)], capture_output=True)
+    path = mp4 if r.returncode == 0 and mp4.exists() and mp4.stat().st_size > 0 else out
+    got = probe(path).get("duree_s", 0.0)
+    if got < 8:
+        raise SystemExit(f"seulement {got:.0f} s de flux reçus en {spent:.0f} s : la connexion est trop lente "
+                         "pour cette caméra. Choisir une autre caméra ou une vidéo locale.")
+    return path, got, spent
+
+
 def run_autozones(config_path: str, seconds: float = 30.0, out: Optional[str] = None) -> dict:
     """Fait tourner le moteur sans zones pendant ``seconds`` puis écrit la proposition (JSON)."""
     import tempfile
@@ -284,6 +318,18 @@ def run_autozones(config_path: str, seconds: float = 30.0, out: Optional[str] = 
     cfg = load_camera_config(config_path)
     is_file = not cfg.source.uri.startswith(("http", "rtsp")) and not cfg.source.uri.isdigit()
     data = cfg.model_dump()
+    clip_dir = tempfile.TemporaryDirectory()
+    src_uri = cfg.source.uri
+    if cfg.source.uri.startswith(("http", "rtsp")):
+        # Un flux ne donne qu'une image par seconde ou moins sur une connexion lente : attendre 180 images
+        # prendrait des minutes. On enregistre d'abord un clip (ffmpeg), puis on l'analyse à pleine vitesse.
+        print(f"Enregistrement de {seconds:.0f} s du flux...", flush=True)
+        clip, got, spent = record_probe_clip(cfg.source.uri, seconds, clip_dir.name)
+        print(f"Clip de {got:.0f} s reçu en {spent:.0f} s (débit x{got / max(spent, 0.1):.1f} du temps réel).", flush=True)
+        src_uri = str(clip)
+        data["source"].update(uri=src_uri, kind="file")
+        is_file = True
+        seconds = min(seconds, got)
     for k in ("lanes", "lines", "no_stopping_zones", "traffic_lights"):
         data[k] = []
     data["source"]["loop"] = False
@@ -302,7 +348,8 @@ def run_autozones(config_path: str, seconds: float = 30.0, out: Optional[str] = 
     if shape is None:
         raise SystemExit("aucune image lue : vérifier la source de la fiche")
     h, wdt = shape[:2]
-    prop = propose_with_fallbacks(tracks, cfg.source.uri, wdt, h, cfg.analysis.width, seconds)
+    prop = propose_with_fallbacks(tracks, src_uri, wdt, h, cfg.analysis.width, seconds)
+    clip_dir.cleanup()
     prop["stats"]["secondes_analysees"] = seconds
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(prop, ensure_ascii=False, indent=1), encoding="utf-8")

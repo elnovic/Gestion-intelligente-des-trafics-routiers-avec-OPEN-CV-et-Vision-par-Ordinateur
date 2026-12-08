@@ -66,7 +66,7 @@ class DetectorCfg(_Strict):
     class_vote: Literal["area", "conf"] = Field(
         "area", description="Catégorie d'une piste : vote pondéré par confiance x surface du cadre "
         "(les vues proches, plus fiables, l'emportent) ; « conf » = ancien vote par confiance seule")
-    riders: bool = Field(False, description="Compter comme moto une personne détectée sur la chaussée "
+    riders: bool = Field(True, description="Compter comme moto une personne détectée sur la chaussée "
                          "qui se déplace vite (motard vu de dos que le modèle ne classe pas « moto »)")
     rider_min_speed_h: float = Field(1.2, gt=0, description="Vitesse minimale dans l'image, en hauteurs "
                                      "de cadre par seconde, pour qu'une personne soit un motard "
@@ -180,9 +180,17 @@ class CongestionRule(_Strict):
 
 class CameraMovedRule(_Strict):
     enabled: bool = True
+    # Une vidéo locale ne peut pas être « déplacée » : un plan légèrement tremblé ou un poids lourd qui
+    # remplit l'image y déclenchait de fausses alertes qui invalidaient les mesures. Règle appliquée aux
+    # flux (caméras orientables) ; à activer pour un fichier avec on_files: true.
+    on_files: bool = False
     max_shift_px: float = 12.0
     confirmations: int = 2
     check_every_s: float = 2.0
+    max_spread_px: float = Field(8.0, description="Les décalages confirmés doivent concorder à cette valeur "
+                                 "près : un véhicule qui passe donne des décalages incohérents")
+    min_inlier_ratio: float = Field(0.5, description="Part des points concordants sous laquelle la mesure "
+                                    "est jugée peu sûre et ignorée")
 
 
 class DegradedRule(_Strict):
