@@ -4,8 +4,9 @@
 <div class="two">
  <div>
   <div class="card">
-   <img id="live" class="live" alt="Image en direct de la caméra" style="display:none">
+   <div id="livewrap" style="position:relative"><img id="live" class="live" alt="Image en direct de la caméra" style="display:none"><svg id="lsvg" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none"></svg></div>
    <div id="nolive" class="empty-frame"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/></svg><b>Aucune image en direct</b><span>{% if user.role=='admin' %}Cliquez sur « Diffuser en direct » ci-dessous{% if file_source %} ou lancez une « Analyse complète »{% endif %} : l'image arrive en quelques secondes.{% else %}Cette caméra n'est pas diffusée pour le moment.{% endif %}</span></div>
+   <div class="small muted" id="geoinfo" style="margin-top:6px"></div>
    <div class="small muted" id="hinfo" style="margin-top:6px"></div>
    <div class="hint" id="hslow" style="margin-top:6px;display:none"></div>
    {% if not calibrated %}<div class="hint" style="margin-top:6px">La vitesse reste vide tant que la caméra n'est pas calibrée. {% if user.role=='admin' %}<a href="{{ url_for('calibrate', camera_id=cam.id) }}"><b>Calibrer maintenant</b></a> : 4 clics sur des repères connus (méthode rapide avec le modèle « Autoroute États-Unis »).{% else %}Un administrateur peut la calibrer.{% endif %}</div>{% endif %}
@@ -33,12 +34,28 @@ const SL={NOUVEAU:'Nouveau',EN_COURS:'En cours',CONFIRME:'Confirmé',REJETE:'Rej
 const STL={STREAMING:'EN DIRECT',DEGRADED:'DÉGRADÉE',RECONNECTING:'RECONNEXION',OFFLINE:'HORS LIGNE',ENDED:'TERMINÉE',STOPPED:'ARRÊTÉE',CONNECTING:'CONNEXION'};
 const n=v=>v===null||v===undefined?'—':v;
 const live=document.getElementById('live'), nolive=document.getElementById('nolive');
+/* Lignes et voies de la fiche, dessinées par la page elle-même par-dessus l'image : elles restent
+   visibles même si le moteur n'a pas encore relu les zones ou n'a pas encore produit d'image annotée. */
+const GEO={{ geo|safe }};
+(function(){ const nl=GEO.lines.length, nv=GEO.lanes.length, gi=document.getElementById('geoinfo');
+  gi.innerHTML = nl ? `Ligne(s) de comptage : ${nl} · voie(s) : ${nv} (traits pointillés sur l'image).`
+    : `<span class="sev-high">Aucune ligne de comptage tracée pour cette caméra : rien ne sera compté.</span>`+(ADMIN?` <a href="/cameras/${encodeURIComponent(CID)}/zones"><b>Tracer les zones</b></a>`:''); })();
+function drawGeo(){
+  const W=live.naturalWidth,H=live.naturalHeight, sv=document.getElementById('lsvg'); if(!W||!H) return;
+  sv.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const sw=Math.max(2,W/320); let t='';
+  for(const l of GEO.lanes) t+=`<polygon points="${l.polygon.map(q=>q.join(',')).join(' ')}" fill="none" stroke="#4ea1d3" stroke-width="${sw/2}" stroke-dasharray="${sw*3} ${sw*2}"/>`;
+  for(const l of GEO.lines){ const a=l.points[0], b=l.points[l.points.length-1];
+    t+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#00C9A7" stroke-width="${sw}" stroke-dasharray="${sw*3} ${sw*2}"/>`
+      +`<text x="${a[0]+6}" y="${a[1]-8}" fill="#00C9A7" font-size="${W/50}" font-weight="700" stroke="#000" stroke-width="${sw/2}" paint-order="stroke">${esc(l.id)}</text>`; }
+  sv.innerHTML=t;
+}
 let busy=false, lastOk=0;
 function frame(){
   if(busy) return; busy=true;
   const im=new Image();
-  im.onload=()=>{ live.src=im.src; live.style.display='block'; nolive.style.display='none'; lastOk=Date.now(); busy=false; };
-  im.onerror=()=>{ busy=false; if(Date.now()-lastOk>5000){ live.style.display='none'; nolive.style.display='flex'; } };
+  im.onload=()=>{ live.src=im.src; live.style.display='block'; nolive.style.display='none'; lastOk=Date.now(); busy=false; drawGeo(); };
+  im.onerror=()=>{ busy=false; if(Date.now()-lastOk>5000){ live.style.display='none'; nolive.style.display='flex'; document.getElementById('lsvg').innerHTML=''; } };
   im.src=`/live/${CID}.jpg?t=${Date.now()}`;
 }
 setInterval(frame,200);

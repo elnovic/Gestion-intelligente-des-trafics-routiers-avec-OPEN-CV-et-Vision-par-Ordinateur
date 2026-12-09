@@ -88,6 +88,11 @@ def test_upload_zones_and_frame(web):
     assert c2.post("/api/jobs/start", json={"kind": "live", "camera_id": "carrefour_ete"},
                    headers={"X-CSRF": tok2}).status_code == 403
     assert c2.get("/camera/carrefour_ete").status_code == 200
+    # la page du direct embarque les lignes de la fiche (dessinées par la page, indépendamment du moteur)
+    live = c.get("/camera/carrefour_ete").get_data(as_text=True)
+    assert "const GEO=" in live and '"C1"' in live and "120" in live
+    # la page de calibration garde un brouillon des points non validés
+    assert "calib_draft_" in c.get("/admin/calibrate/carrefour_ete").get_data(as_text=True)
 
 
 def test_upload_rejects_other_files(web):

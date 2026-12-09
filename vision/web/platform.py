@@ -502,7 +502,11 @@ def register_platform(app, ctx: dict) -> None:
     @login_required()
     def camera_page(camera_id):
         c = cam_or_404(camera_id)
-        return render_template("camera.html", cam=c, file_source=is_file_source(c), calibrated=_calibrated(c["cfg"]))
+        cfg = c["cfg"]
+        geo = {"lines": [{"id": l.id, "points": l.points} for l in cfg.lines] if cfg else [],
+               "lanes": [{"id": l.id, "polygon": l.polygon} for l in cfg.lanes] if cfg else []}
+        return render_template("camera.html", cam=c, file_source=is_file_source(c), calibrated=_calibrated(cfg),
+                               geo=json.dumps(geo).replace("</", "<\\/"))
 
     @app.route("/api/camera/<camera_id>/events")
     @login_required()
