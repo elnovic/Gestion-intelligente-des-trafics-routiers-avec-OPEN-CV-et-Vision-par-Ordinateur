@@ -6,6 +6,7 @@
   <div class="card">
     <h2>1. Cliquez au moins 4 points au sol</h2>
     <p class="small muted">Choisissez des repères mesurables : coins de marquages, extrémités de lignes discontinues, bords de voie. Évitez les points alignés. Coordonnées en mètres dans un repère au sol de votre choix (x en travers, y le long de la route).</p>
+    <div class="hint" id="draftnote" style="display:none;margin-bottom:8px">Brouillon restauré : vos points n'étaient pas encore validés. Cliquez « Calculer » puis « Valider et appliquer » pour les enregistrer.</div>
     <div class="calib-wrap" id="wrap"><img id="img" src="{{ url_for('camera_frame', camera_id=cam.id) }}?t={{ range(1,99999)|random }}" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='{{ url_for('snapshot', camera_id=cam.id) }}';}"><svg id="svg"></svg></div>
     <p class="small"><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="ov" checked onchange="redraw()"> Afficher voies et lignes de la fiche</label></p>
   </div>
@@ -30,7 +31,7 @@
     <div class="card">
       <h2>2. Coordonnées réelles</h2>
       <table><thead><tr><th>#</th><th class="num">x px</th><th class="num">y px</th><th>X (m)</th><th>Y (m)</th><th></th></tr></thead><tbody id="pts"></tbody></table>
-      <div style="display:flex;gap:8px;margin-top:10px"><button onclick="compute()">Calculer</button><button onclick="pts=[];redraw()">Effacer</button></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button onclick="compute()">Calculer</button><button onclick="pts=[];clearDraft();redraw()">Effacer</button></div>
       <div id="res" style="margin-top:10px"></div>
     </div>
     <div class="card" style="margin-top:16px">
@@ -49,10 +50,20 @@
 const CAM="{{ cam.id }}", OVERLAY={{ overlay|safe }};
 const CURRENT={{ (current|tojson) if current else 'null' }};
 let pts = CURRENT ? CURRENT.image_points.map((p,i)=>({x:p[0],y:p[1],X:CURRENT.world_points[i][0],Y:CURRENT.world_points[i][1]})) : [];
+/* Brouillon : les points cliqués sont gardés dans le navigateur tant qu'ils ne sont pas validés,
+   pour ne pas les perdre en changeant d'onglet ou de page. */
+const DKEY='calib_draft_'+CAM; let dirty=false, restored=false;
+try{ const d=JSON.parse(localStorage.getItem(DKEY)||'null');
+  if(d && Array.isArray(d.pts) && d.pts.length){ pts=d.pts; restored=true; dirty=true;
+    if(d.rw) document.getElementById('rw').value=d.rw; if(d.rl) document.getElementById('rl').value=d.rl; } }catch(e){}
+function saveDraft(){ try{ if(!pts.length){ localStorage.removeItem(DKEY); return; }
+  localStorage.setItem(DKEY, JSON.stringify({pts, rw:document.getElementById('rw').value, rl:document.getElementById('rl').value})); }catch(e){} }
+function clearDraft(){ dirty=false; try{ localStorage.removeItem(DKEY); }catch(e){} }
+window.addEventListener('beforeunload',e=>{ if(dirty && pts.length){ e.preventDefault(); e.returnValue=''; } });
 const img=document.getElementById('img'), svg=document.getElementById('svg');
 img.addEventListener('click',e=>{
   const r=img.getBoundingClientRect(), k=img.naturalWidth/r.width;
-  pts.push({x:+((e.clientX-r.left)*k).toFixed(1), y:+((e.clientY-r.top)*k).toFixed(1), X:'', Y:''}); redraw();
+  pts.push({x:+((e.clientX-r.left)*k).toFixed(1), y:+((e.clientY-r.top)*k).toFixed(1), X:'', Y:''}); dirty=true; redraw();
 });
 img.addEventListener('load',redraw);
 function redraw(){
@@ -63,10 +74,10 @@ function redraw(){
     for(const l of OVERLAY.lines) s+=`<line x1="${l[0][0]}" y1="${l[0][1]}" x2="${l[1][0]}" y2="${l[1][1]}" stroke="#f2b134" stroke-width="2"/>`;
   }
   pts.forEach((p,i)=>{s+=`<circle cx="${p.x}" cy="${p.y}" r="5" fill="#e5534b" stroke="#fff" stroke-width="1.5"/><text x="${p.x+8}" y="${p.y-6}" fill="#fff" font-size="14" font-weight="700" stroke="#000" stroke-width="3" paint-order="stroke">${i+1}</text>`;});
-  svg.innerHTML=s;
+  svg.innerHTML=s; saveDraft();
   document.getElementById('pts').innerHTML=pts.map((p,i)=>`<tr><td>${i+1}</td><td class="num">${p.x}</td><td class="num">${p.y}</td>
-    <td><input style="width:80px" value="${p.X}" oninput="pts[${i}].X=this.value"></td><td><input style="width:80px" value="${p.Y}" oninput="pts[${i}].Y=this.value"></td>
-    <td><button onclick="pts.splice(${i},1);redraw()">✕</button></td></tr>`).join('');
+    <td><input style="width:80px" value="${p.X}" oninput="pts[${i}].X=this.value;dirty=true;saveDraft()"></td><td><input style="width:80px" value="${p.Y}" oninput="pts[${i}].Y=this.value;dirty=true;saveDraft()"></td>
+    <td><button onclick="pts.splice(${i},1);dirty=true;redraw()">✕</button></td></tr>`).join('');
 }
 function applyPreset(){ const v=document.getElementById('preset').value; if(!v) return; const [w,l]=v.split(','); document.getElementById('rw').value=w; document.getElementById('rl').value=l; }
 function fillRect(){
@@ -87,9 +98,10 @@ async function compute(){
     <img src="${j.birdseye}" style="max-width:100%;border-radius:6px;border:1px solid var(--line)">
     <div style="margin-top:10px"><button class="primary" onclick="save()">4. Valider et appliquer (nouvelle version)</button></div>`;
 }
-async function save(){const j=await post(`/api/calibrate/${CAM}/save`, payload()); if(j.ok){alert('Version '+j.version+' enregistrée et appliquée à chaud.');location.reload();} else alert(j.error);}
+async function save(){const j=await post(`/api/calibrate/${CAM}/save`, payload()); if(j.ok){clearDraft();alert('Version '+j.version+' enregistrée et appliquée à chaud.');location.reload();} else alert(j.error);}
 async function activate(v){const j=await post(`/api/calibrate/${CAM}/activate`,{version:v}); j.ok?location.reload():alert(j.error);}
 async function rollback(){const j=await post(`/api/calibrate/${CAM}/activate`,{rollback:true}); j.ok?location.reload():alert(j.error);}
+if(restored) document.getElementById('draftnote').style.display='block';
 redraw();
 </script>
 {% endblock %}
